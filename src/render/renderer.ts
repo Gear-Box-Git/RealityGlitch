@@ -74,7 +74,7 @@ export class Renderer {
       if (a.hold <= 0) this.rigs[i].update(dt, p);
       a.spin = this.rigs[i].pose.spin; a.stride = this.rigs[i].pose.stride;
     });
-    for (const e of w.echoes) if (!this.echoArt.has(e)) this.echoArt.set(e, ghost(this.snapshot(e.owner, e.x, e.y), 'striped'));
+    for (const e of w.echoes) if (!this.echoArt.has(e)) this.echoArt.set(e, ghost(this.snapshot(e.owner, e.x, e.y), 'striped').seal());
     for (const e of events) {
       if (e.type === 'crash') this.distort.hit(1);
       else if (e.type === 'islandfall') this.distort.hit(0.25);

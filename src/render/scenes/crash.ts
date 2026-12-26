@@ -34,7 +34,7 @@ export function crashLook(scene: Scene, w: World): CrashLook {
   };
   for (let i = 0; i < 7; i++) {
     const w = cityWidth(i), pic = new Pix(Math.ceil(w) + 2, Math.ceil(54 + w * 0.7));
-    pic.oy = -52; city(pic, look, 0, 0, w, i); look.cities.push(pic);
+    pic.oy = -52; city(pic, look, 0, 0, w, i); look.cities.push(pic.seal());
   }
   return look;
 }
@@ -196,7 +196,7 @@ export function withCrash(scene: Scene, w: World, reduceFlashing: () => boolean)
         pic = new Pix(Math.ceil(s.w) + 16, 44 + Math.ceil(s.h) + 44);
         pic.ox = s.x - 8; pic.oy = s.y - 44;
         drawIsland(pic, look, s, false, home, t, flat ? 0 : 1);
-        whole.set(key, pic);
+        whole.set(key, pic.seal());
       }
       p.blit(pic, s.x - 8, s.y - 44);
     }

@@ -1,6 +1,6 @@
 // Frame cost of the renderer in Node, by situation. Every frame counts, not just the typical one.
 //   node tools/run.mjs tools/bench.ts [frames=240] [max=8] [level=yard]
-// Each case plays twice from the same seed and a frame scores its better time, which drops whatever
+// Each case plays three times from the same seed and a frame scores its best time, which drops whatever
 // else the machine was doing. `first` is the worst frame of the first go, compiling and all.
 import { World } from '../src/sim/world.ts';
 import { LEVELS } from '../src/sim/levels/index.ts';
@@ -10,12 +10,12 @@ import { Bot } from '../src/bots/bot.ts';
 import { Renderer } from '../src/render/renderer.ts';
 
 const a = Object.fromEntries(process.argv.slice(2).map((s) => s.split('=') as [string, string]));
-const frames = Number(a.frames ?? 240), max = Number(a.max ?? 8), three = ['gravity', 'echo', 'swap'];
+const frames = Number(a.frames ?? 240), max = Number(a.max ?? 8), trio = ['gravity', 'echo', 'swap'];
 interface Case { name: string; ids: string[]; pins: number; crash?: boolean; }
 const cases: Case[] = [
-  { name: 'calm', ids: [], pins: 0 }, { name: 'one glitch', ids: ['gravity'], pins: 0 }, { name: 'three glitches', ids: three, pins: 0 },
-  { name: 'three glitches, one Pin', ids: three, pins: 1 }, { name: 'three glitches, four Pins', ids: three, pins: 4 },
-  { name: 'crash, three glitches, one Pin', ids: three, pins: 1, crash: true },
+  { name: 'calm', ids: [], pins: 0 }, { name: 'one glitch', ids: ['gravity'], pins: 0 }, { name: 'three glitches', ids: trio, pins: 0 },
+  { name: 'three glitches, one Pin', ids: trio, pins: 1 }, { name: 'three glitches, four Pins', ids: trio, pins: 4 },
+  { name: 'crash, three glitches, one Pin', ids: trio, pins: 1, crash: true },
 ];
 function play(level: (typeof LEVELS)[number], c: Case): number[] {
   // The crash case begins a second early, so the whole takeover is inside it.
@@ -34,7 +34,7 @@ function play(level: (typeof LEVELS)[number], c: Case): number[] {
 let worst = 0;
 for (const level of LEVELS) for (const c of cases) {
   if (a.level && a.level !== level.id) continue;
-  const one = play(level, c), two = play(level, c), ms = one.map((v, i) => Math.min(v, two[i])).sort((x, y) => x - y), top = ms[ms.length - 1];
+  const one = play(level, c), two = play(level, c), three = play(level, c), ms = one.map((v, i) => Math.min(v, two[i], three[i])).sort((x, y) => x - y), top = ms[ms.length - 1];
   worst = Math.max(worst, top);
   console.log(`${level.id.padEnd(10)} ${c.name.padEnd(31)} median ${ms[ms.length >> 1].toFixed(2)}   p95 ${ms[Math.floor(ms.length * 0.95)].toFixed(2)}   worst ${top.toFixed(2)}   first ${Math.max(...one).toFixed(1)} ms`);
 }
