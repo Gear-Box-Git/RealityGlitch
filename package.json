@@ -12,6 +12,7 @@
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "botlab": "node tools/run.mjs tools/botlab.ts",
     "shot": "node tools/run.mjs tools/shot.ts"
   },
   "devDependencies": {
