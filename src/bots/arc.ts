@@ -11,23 +11,28 @@ export interface Kit {
   w: number; h: number;
   run: number; air: number; ground: number;
   jump: number;
+  /** Take-off speed from the frame's ceiling, which can differ. */
+  jumpTop: number;
+  /** Left and right edges of the stage lead to each other. */
+  wrap: boolean;
   /** Pull of gravity as felt, px/s^2. */
   g: number;
   gdir: 1 | -1;
 }
 export interface Rect { x0: number; x1: number; y0: number; y1: number; oneway: boolean; liquid: boolean; }
 
-export type Leap = 'jump' | 'double' | 'flip' | 'wall' | 'dash' | 'float' | 'blink' | 'fall' | 'drop';
+export type Leap = 'jump' | 'double' | 'flip' | 'wall' | 'dash' | 'float' | 'blink' | 'fall' | 'drop' | 'wrap';
 
-export function makeKit(char: CharId, scale: number, gdir: 1 | -1, load: number, gravity: number): Kit {
+export function makeKit(char: CharId, scale: number, gdir: 1 | -1, load: number, gravity: number, jump = 0, jumpTop = 0, wrap = false): Kit {
   const c = CHARS[char], size = Math.sqrt(scale);
+  const v = jump || c.jump * Math.sqrt(size);
   return {
-    char, gdir, w: 14 * scale, h: 44 * scale,
+    char, gdir, wrap, w: 14 * scale, h: 44 * scale,
     run: c.run * size * load, air: c.airAccel, ground: c.accel,
-    jump: c.jump * Math.sqrt(size), g: GRAVITY * gravity,
+    jump: v, jumpTop: jumpTop || v, g: GRAVITY * gravity,
   };
 }
-export const rise = (k: Kit) => (k.jump * k.jump) / (2 * k.g);
+export const rise = (k: Kit, v = k.jump) => (v * v) / (2 * k.g);
 
 /** A body in flight. `y` is the feet. */
 export interface Flight {

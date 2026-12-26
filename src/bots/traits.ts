@@ -14,6 +14,8 @@ export interface Skill {
   whim: number;
   /** Chance of daydreaming for a moment after reaching a goal. */
   dawdle: number;
+  /** How long that lasts at most, in ticks. */
+  pause: number;
   /** Chance of taking an opening for a special move when one shows. */
   strike: number;
   dodge: number;
@@ -23,9 +25,9 @@ export interface Skill {
   foresight: number;
 }
 export const SKILLS: Record<BotSkill, Skill> = {
-  easy: { delay: 26, ponder: 60, aim: 7, whim: 0.5, dawdle: 0.7, strike: 0.25, dodge: 0.05, pin: 0.25, foresight: 0.3 },
-  normal: { delay: 15, ponder: 32, aim: 3.5, whim: 0.2, dawdle: 0.2, strike: 0.6, dodge: 0.3, pin: 0.75, foresight: 0.8 },
-  hard: { delay: 9, ponder: 20, aim: 1.2, whim: 0.05, dawdle: 0, strike: 0.9, dodge: 0.65, pin: 1, foresight: 1 },
+  easy: { delay: 28, ponder: 70, aim: 8, whim: 0.55, dawdle: 1, pause: 150, strike: 0.25, dodge: 0.05, pin: 0.25, foresight: 0.3 },
+  normal: { delay: 16, ponder: 36, aim: 4, whim: 0.25, dawdle: 0.85, pause: 70, strike: 0.55, dodge: 0.3, pin: 0.75, foresight: 0.8 },
+  hard: { delay: 9, ponder: 20, aim: 1.2, whim: 0.05, dawdle: 0, pause: 1, strike: 0.9, dodge: 0.65, pin: 1, foresight: 1 },
 };
 
 export interface Nature {
@@ -45,9 +47,9 @@ export const NATURES: Record<CharId, Nature> = {
   // Never sits still; grabs one and sprints it home, and bumps anyone on the way.
   vex: { mug: 0.5, nerves: 0, heights: 0, guard: 0, shy: 0.5, temper: 320 },
   // Fills both arms, then plants himself by the Save Point and swings.
-  brick: { mug: 0.75, nerves: 0.02, heights: -0.15, guard: 0.5, shy: 0.25, temper: 170 },
+  brick: { mug: 0.75, nerves: 0.02, heights: -0.15, guard: 0.4, shy: 0.35, temper: 140 },
   // Lives on the top tiers and drops in from above.
-  zip: { mug: 0.35, nerves: 0.08, heights: 0.3, guard: 0, shy: 0.8, temper: 90 },
+  zip: { mug: 0.45, nerves: 0.02, heights: 0.2, guard: 0, shy: 0.55, temper: 90 },
   // Would sooner take yours than find one.
-  null: { mug: 0.9, nerves: 0.06, heights: 0, guard: 0.15, shy: 0.6, temper: 420 },
+  null: { mug: 0.6, nerves: 0.06, heights: 0, guard: 0.15, shy: 0.6, temper: 560 },
 };

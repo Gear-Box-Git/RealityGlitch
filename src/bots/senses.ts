@@ -19,9 +19,18 @@ export class Senses {
   /** Fraction of normal gravity, and of normal grip. */
   gravity = 1;
   grip = 1;
+  /** The stage's sides have been seen to join up. */
+  wrap = false;
+  private wrapIds: string[] | null = null;
+  /** Take-off speeds as measured, by size and by whether it was from the frame's ceiling. */
+  private leaps = new Map<string, number>();
+  private fromTop = false; private wasUp = false;
   /** Ticks of confusion left after being somewhere else all of a sudden. */
   dazed = 0;
   private log: Sight[][] = [];
+  /** The floor bounces. */
+  springy = false;
+  private bounces = 0; private calm = 0;
   private odd = 0;
   private gs = 0; private gn = 0; private gl = 0;
   private px = 0; private py = 0; private pvx = 0; private pvy = 0; private air = 0; private pg = 1;
@@ -37,21 +46,35 @@ export class Senses {
       s.act = q.actT > 0; s.facing = q.facing; s.grounded = q.grounded;
     }
     this.dazed = Math.max(0, this.dazed - 1);
+    this.watchEdges(w);
     if (p.dead > 0) { this.air = 0; this.px = p.x; this.py = p.y; return; }
     const jumped = Math.abs(p.x - this.px) + Math.abs(p.y - this.py) > 26 && p.actT <= 0;
-    if (jumped) this.dazed = this.delay;
+    if (jumped && !(this.wrap && Math.abs(p.x - this.px) > 500)) this.dazed = this.delay;
     const free = !jumped && p.stun <= 0 && p.actT <= 0 && !p.wet;
+    // Landed, and thrown straight back up without asking.
+    if (free && this.pvy * this.pg > 90 && p.gdir === this.pg && p.vy * p.gdir < -60 && !p.input.jump) { this.calm = 0; if (++this.bounces > 1) this.springy = true; }
+    else if (p.grounded && ++this.calm > 240) { this.bounces = 0; this.springy = false; }
+    // Spring: how fast did that jump leave the ground?
+    if (p.grounded) { this.fromTop = p.groundId === 0 && p.gdir < 0; this.wasUp = false; }
+    else if (!this.wasUp && !p.wet && p.input.jump && p.vy * p.gdir < -150 && p.actT <= 0 && p.stun <= 0) {
+      this.wasUp = true;
+      const v = -p.vy * p.gdir + GRAVITY * this.gravity * TICK, usual = CHARS[p.char].jump * p.scale ** 0.25;
+      // Only a real difference is worth redrawing the map for; less than usual was a jump cut short.
+      if (this.air === 0 && !jumped && v > usual * 0.93) this.leaps.set(this.leapKey(p.scale, this.fromTop), v > usual * 1.05 ? Math.round(v / 12) * 12 : 0);
+    }
     // Steering: did the push move me the way I pushed?
     if (free && Math.abs(sent) > 0.3 && p.wall === 0) {
       const gap = sent * CHARS[p.char].run * 0.7 - this.pvx, a = p.vx - this.pvx;
       if (Math.abs(gap) > 25 && gap * sent > 0) {
         const want = CHARS[p.char].accel * TICK;
-        if (Math.abs(a) > want * 0.04) this.odd += Math.sign(a) === Math.sign(gap) ? -1 : 1;
-        this.odd = Math.max(0, this.odd);
-        if (this.odd > this.delay) { this.mirror = this.mirror > 0 ? -1 : 1; this.odd = 0; this.dazed = 3; }
+        if (a * gap > 0 && Math.abs(a) > want * 0.04) this.odd = Math.max(0, this.odd - 1);
+        else if (a * gap < 0 && Math.abs(a) > want * 0.25) this.odd++;
         if (p.grounded && a * gap > 0 && this.air === 0) this.grip += (Math.min(1, Math.abs(a) / want) - this.grip) * 0.06;
       }
     }
+    // Pushing off from a wall and staying glued to it says the same.
+    else if (free && Math.abs(sent) > 0.3 && p.wall === -Math.sign(sent) && Math.abs(p.vx) < 5) this.odd++;
+    if (this.odd > this.delay) { this.mirror = this.mirror > 0 ? -1 : 1; this.odd = 0; this.dazed = 3; }
     // Weight: how fast does speed build in free flight? Slow time shows as distance lagging speed.
     if (free && !p.grounded && this.pg === p.gdir && !(p.char === 'null' && p.input.jump && p.vy * p.gdir > 0)) {
       this.air++;
@@ -64,6 +87,22 @@ export class Senses {
       }
     } else if (p.grounded) this.air = 0;
     this.px = p.x; this.py = p.y; this.pvx = p.vx; this.pvy = p.vy; this.pg = p.gdir;
+  }
+
+  private leapKey(scale: number, top: boolean): string { return `${Math.round(scale * 10)}${top}`; }
+  /** Take-off speed to expect, or 0 when it has not been felt yet. */
+  leap(scale: number, top: boolean): number { return this.leaps.get(this.leapKey(scale, top)) ?? 0; }
+
+  /** Somebody leaving at one side and turning up at the other gives it away, and shows which glitch does it. */
+  private watchEdges(w: World): void {
+    const before = this.log[(w.tick - 1 + DEPTH) % DEPTH], now = this.log[w.tick % DEPTH];
+    if (before) for (const a of now) {
+      const b = before[a.id];
+      if (a.down || b.down || Math.abs(a.x - b.x) < WORLD_W - 60 || Math.abs(a.y - b.y) > 20) continue;
+      const on = w.active.map((g) => g.def.id);
+      this.wrapIds = this.wrapIds ? this.wrapIds.filter((q) => on.includes(q)) : on;
+    }
+    this.wrap = !!this.wrapIds && w.active.some((g) => this.wrapIds!.includes(g.def.id));
   }
 
   see(w: World, id: number): Sight {

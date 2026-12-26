@@ -50,6 +50,7 @@ export class Bot {
   private anchor = { x: 0, y: 0, t: 0 };
   private wild = 0; private wildDir = 1;
   private perched = 0;
+  private saveAt = { x: 0, y: 0 }; private saveMoved = -9999;
   private goalSince = 0; private hops = 0;
   private sawHits = 0;
 
@@ -66,7 +67,7 @@ export class Bot {
     this.sent = noInput(); this.fails.clear(); this.shun.clear();
     this.flipAt = -99; this.strikeAt = this.dodgeAt = this.flairAt = this.pinAt = 0;
     this.restUntil = 0; this.wild = 0; this.sawHits = 0;
-    this.anchor = { x: p.x, y: p.y, t: w.tick };
+    this.anchor = { x: p.x, y: p.y, t: w.tick }; this.saveAt = { x: w.save.x, y: w.save.y }; this.saveMoved = -9999;
   }
 
   think(w: World): Input {
@@ -95,6 +96,8 @@ export class Bot {
     if (w.tick >= this.decideAt && !this.fly) this.decide(w, p, here, feet);
 
     this.move(w, p, i, here, feet);
+    // A floor that throws people back up lets go of those who crouch into it; through a grating that would be a fall.
+    if (this.senses.springy && !i.y && !i.jump && this.settling(p, feet)) i.y = p.gdir;
     this.special(w, p, i, here);
     this.usePin(w, p, i, here);
     this.unstick(w, p, i, here);
@@ -103,11 +106,12 @@ export class Bot {
 
   // ---- knowing the ground ----------------------------------------------
   private refresh(w: World, p: Player): void {
-    const s = Math.round(p.scale * 20) / 20, g = this.senses.gravity;
+    const s = Math.round(p.scale * 20) / 20, g = this.senses.gravity, sn = this.senses;
+    const v = sn.leap(p.scale, false), top = sn.leap(p.scale, true);
     let old = this.nav;
     const settled = p.scale === 1 || Math.abs(p.scale - p.scaleTo) < 0.01;
-    if (!this.kit || this.kit.gdir !== p.gdir || (settled && (this.kit.w !== 14 * s || this.kit.g !== 900 * g))) {
-      this.kit = makeKit(p.char, s, p.gdir, p.char === 'brick' ? 0.9 : 0.95, g);
+    if (!this.kit || this.kit.gdir !== p.gdir || (settled && (this.kit.w !== 14 * s || this.kit.g !== 900 * g || this.kit.wrap !== sn.wrap || (v && this.kit.jump !== v) || (top && this.kit.jumpTop !== top)))) {
+      this.kit = makeKit(p.char, s, p.gdir, p.char === 'brick' ? 0.9 : 0.95, g, v, top, sn.wrap);
       this.next = null;
       // Upside down, the old map is no use at all; but keep it for when the world turns back.
       if (old && old.kit.gdir !== p.gdir) {
@@ -130,7 +134,7 @@ export class Bot {
     // The plan was drawn on the old map. Finish the jump in hand, then look again.
     if (this.fly) {
       const f = this.fly, to = this.nav.at(f.x + offX(f.to), f.to.y + offY(f.to, old.kit), f.to.id, 12);
-      if (to) { f.x = f.x + offX(f.to) - offX(to); f.to = to; f.edge = null; } else this.fly = null;
+      if (to && f.how !== 'wrap') { f.x = f.x + offX(f.to) - offX(to); f.to = to; f.edge = null; } else this.fly = null;
     }
     this.route = []; this.leg = 0;
     this.decideAt = w.tick;
@@ -142,6 +146,11 @@ export class Bot {
       return null;
     }
     return p.grounded ? nav.at(p.x, feet, p.groundId, 6) : null;
+  }
+
+  private settling(p: Player, feet: number): boolean {
+    const l = this.nav!.under(p.x, feet);
+    return !!l && !l.oneway && l.y - feet < 40 && (p.grounded || p.vy * p.gdir > 0) && !(this.fly && l !== this.fly.to);
   }
 
   // ---- deciding --------------------------------------------------------
@@ -175,7 +184,7 @@ export class Bot {
     if (!g && here && !here.sinking) { this.stroll(w, p, here); return; }
     if (g && (!this.goal || g.kind !== this.goal.kind || g.id !== this.goal.id)) {
       this.goalSince = w.tick; this.hops = 0;
-      if (this.goal && this.rng.next() < this.sk.dawdle && here) this.restUntil = w.tick + this.rng.int(this.sk.delay * 1.6);
+      if (this.goal && w.tick > this.restUntil + 80 && this.rng.next() < this.sk.dawdle && here) this.restUntil = w.tick + Math.round(this.sk.pause * this.rng.range(0.3, 1));
     }
     this.goal = g; this.route = []; this.leg = 0; this.slip = (this.rng.next() + this.rng.next() - 1) * this.sk.aim;
     const r = g && trip.route(g.spot);
@@ -289,6 +298,11 @@ export class Bot {
     const wide = e.l1 - e.l0 > 12;
     let l0 = e.l0 + ox, l1 = e.l1 + ox;
     if (wide) { l0 += 5; l1 -= 5; } else { const s = clamp(this.slip, -4, 4); l0 = Math.max(l0 - 1, l0 + s - 1); l1 = Math.min(l1 + 1, l1 + s + 1); if (l1 < l0) l1 = l0; }
+    if (e.how === 'wrap') {
+      i.x = e.run;
+      if (p.wall === e.run || p.x < 12 || p.x > 628) this.leap(w, 'wrap', e.b, e.land, e);
+      return;
+    }
     if (e.how === 'fall') {
       const side = e.run;
       i.x = side;
@@ -332,6 +346,10 @@ export class Bot {
       return;
     }
     if (!f.left && age > 2 && (f.edge ? f.edge.a.swim : f.to.swim) && p.coyote > 0 && !p.grounded) { i.x = this.sent.x; if (this.tap(i)) f.left = true; return; }
+    if (f.how === 'wrap') {
+      if (Math.abs(p.x - f.x) < 60 || here === f.to && age > 1 && f.to !== f.edge?.a) { f.left = true; f.how = 'fall'; if (here && here !== f.to) this.failed(w, f); }
+      else { i.x = f.edge ? f.edge.run : this.lastDir; if (age > 40) this.failed(w, f); return; }
+    }
     if (!p.grounded && !p.wet) f.left = true;
     if (f.left && here && age > 3) {
       if (here === f.to) {
@@ -343,7 +361,7 @@ export class Bot {
       } else this.failed(w, f);
       return;
     }
-    if (w.tick > f.limit || (!f.left && age > 14)) { this.failed(w, f); return; }
+    if (w.tick > f.limit || (!f.left && age > (f.how === 'drop' ? 30 : 14))) { this.failed(w, f); return; }
     if (f.how === 'fall' && !f.left) { i.x = f.edge ? f.edge.run || Math.sign(f.x - p.x) : Math.sign(p.vx) || 1; return; }
     if (f.how === 'drop' && feet < (f.edge ? f.edge.a.y + offY(f.edge.a, k) : feet - (age > 8 ? 1 : -9)) + 6) i.y = p.gdir;
     const air: Flight = { x: p.x, y: feet, vx: p.vx, vy: p.vy * k.gdir, wall: p.wall, airJumps: p.airJumps, ready: p.actCd <= 0, float: p.floatLeft, dash: 0, dx: 0, dy: 0 };
@@ -474,7 +492,11 @@ export class Bot {
     if (p.pinCd > 0 || !w.active.length || w.tick < this.pinAt || w.inPin(p.x, p.y)) return;
     const g = this.goal;
     let use = false;
-    if (g?.kind === 'pin' && here && g.spot.l === here && Math.abs(p.x - g.spot.x - offX(here)) < 12) use = true;
+    if (w.save.x !== this.saveAt.x && Math.hypot(w.save.x - this.saveAt.x, w.save.y - this.saveAt.y) > 40) this.saveMoved = w.tick;
+    this.saveAt.x = w.save.x; this.saveAt.y = w.save.y;
+    // A Save Point that keeps wandering off is worth holding still.
+    if (g?.kind === 'bank' && here && p.carrying > 1 && w.tick - this.saveMoved < 900 && Math.abs(p.x - w.save.x) < 40 && here === g.spot.l) { this.pinAt = w.tick + 200; use = this.rng.next() < this.sk.pin; }
+    else if (g?.kind === 'pin' && here && g.spot.l === here && Math.abs(p.x - g.spot.x - offX(here)) < 12) use = true;
     // Falling for good because of the rules of the moment.
     else if (!here && !this.fly && p.carrying > 0 && p.y > 60 && p.vy * p.gdir > 200 && !this.nav!.under(p.x, p.y * p.gdir)) { this.pinAt = w.tick + 60; use = this.rng.next() < this.sk.pin; }
     // Going nowhere with something in hand.
@@ -487,7 +509,7 @@ export class Bot {
     const a = this.anchor;
     if (Math.hypot(p.x - a.x, p.y - a.y) > 26) { a.x = p.x; a.y = p.y; a.t = w.tick; }
     const banking = p.bankT > 0;
-    if (banking) a.t = w.tick;
+    if (banking || w.tick < this.restUntil) a.t = Math.max(a.t, w.tick - 20);
     const still = w.tick - a.t;
     if (this.wild > 0) {
       this.wild--;
@@ -499,13 +521,13 @@ export class Bot {
       if (this.wild === 0) { this.route = []; this.decideAt = w.tick; }
       return;
     }
-    if (still === 75) {
+    if (still === 60) {
       // A second and a bit without getting anywhere: this plan is not working.
       const e = this.route[this.leg];
       if (e) { const f = this.fails.get(e.key) ?? { n: 0, until: 0 }; f.n++; f.until = w.tick + 900; this.fails.set(e.key, f); }
-      if (this.goal) this.shun.set(this.goal.kind + this.goal.id, w.tick + 300);
+      if (this.goal && this.goal.kind !== 'bank') this.shun.set(this.goal.kind + this.goal.id, w.tick + 300);
       this.fly = null; this.route = []; this.decideAt = w.tick;
-    } else if (still > 115) {
+    } else if (still > 95) {
       this.wild = 34; this.wildDir = this.rng.next() < 0.5 ? -1 : 1;
       a.t = w.tick - 20;
     }

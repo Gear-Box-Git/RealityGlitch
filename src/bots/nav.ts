@@ -36,7 +36,13 @@ interface Piece extends Rect { id: number; ref: { x: number; y: number } | null;
 export const offX = (l: Ledge) => (l.ref ? l.ref.x - l.rx : 0);
 export const offY = (l: Ledge, k: Kit) => (l.ref ? (l.ref.y - l.ry) * k.gdir : 0);
 
-const EXTRA: Record<Leap, number> = { jump: 0.05, fall: 0.03, drop: 0.12, double: 0.15, wall: 0.35, float: 0.1, flip: 0.5, dash: 0.45, blink: 0.6 };
+const EXTRA: Record<Leap, number> = { jump: 0.05, fall: 0.03, drop: 0.12, double: 0.15, wall: 0.35, float: 0.1, flip: 0.5, dash: 0.45, blink: 0.6, wrap: 0.1 };
+
+/** Ground that shows it is about to go: cracking, dropping, or flickering out. Reads the same tells the renderer draws. */
+export function doomedSolid(s: Solid): boolean {
+  const tell = s as Solid & { missIn?: number; missing?: number };
+  return s.fallIn < 1.3 || (tell.missIn ?? Infinity) < 1.1 || (tell.missing ?? 0) > 0;
+}
 
 export class Nav {
   ledges: Ledge[] = [];
@@ -55,9 +61,7 @@ export class Nav {
       if (p.ref && (Math.abs(p.ref.x - p.rx) > 7 || Math.abs(p.ref.y - p.ry) > 7)) return true;
     }
     if (w.echoes.length !== this.echoes && w.tick - this.born > 45) return true;
-    let live = 0;
-    for (const s of w.solids) if (!s.gone) live++;
-    return live !== this.live;
+    return census(w) !== this.live;
   }
   private live = 0;
   private born = 0;
@@ -66,9 +70,9 @@ export class Nav {
     const n = new Nav(kit);
     n.born = w.tick;
     n.pins = w.pins.length; n.echoes = w.echoes.length; n.tag = glitchTag(w);
-    for (const s of w.solids) if (!s.gone) n.live++;
+    n.live = census(w);
     n.gather(w, me);
-    n.findLedges(me);
+    n.findLedges();
     return n;
   }
   /** Leaps are worked out a few ledges at a time so that no frame pays for a whole map. True when complete. */
@@ -95,11 +99,11 @@ export class Nav {
         const s = w.solids.find((q) => q.id === b.id), c = s ? null : w.crates.find((q) => q.id === b.id);
         if (c && (!c.grounded || Math.abs(c.vx) > 12)) continue;
         // An island on its way down is only a floor for whoever is on it.
-        if (s && s.vy > 14 && s.fallIn !== Infinity && me.groundId !== s.id) continue;
+        if (s && s.vy > 14 && doomedSolid(s) && me.groundId !== s.id) continue;
         add(x0, b.y, x1 - x0, b.h, b.oneway, false, b.id, s ?? c ?? null, s ?? null);
       }
       if (k.gdir > 0) for (const s of w.solids) {
-        if (w.kindFor(s, x, y) !== 'liquid') continue;
+        if (w.kindFor(s, x, y) !== 'liquid' || doomedSolid(s)) continue;
         const x0 = Math.max(lo, s.x), x1 = Math.min(hi, s.x + s.w);
         if (x1 - x0 > 10) add(x0, s.y, x1 - x0, s.h, false, true, s.id, s, s);
       }
@@ -116,7 +120,7 @@ export class Nav {
     if (k.gdir < 0) this.pieces.push({ x0: -50, x1: WORLD_W + 50, y0: 0, y1: 60, oneway: false, liquid: false, id: 0, ref: null, rx: 0, ry: 0, kind: null, solid: null });
   }
 
-  private findLedges(me: Player): void {
+  private findLedges(): void {
     const k = this.kit, hw = k.w / 2;
     const tops = this.pieces.map((p) => ({ ...p })).sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
     // Join neighbours that a stride crosses without noticing.
@@ -150,14 +154,14 @@ export class Nav {
         if (q.b - q.a < 3) continue;
         this.ledges.push({
           i: this.ledges.length, id: p.id, x0: q.a, x1: q.b, y: p.y0, oneway: p.oneway, swim, open0: q.o0, open1: q.o1,
-          ref: p.ref, rx: p.rx, ry: p.ry, out: [], sinking: !!p.solid && p.solid.vy > 14 && p.solid.fallIn !== Infinity && me.groundId === p.solid.id,
+          ref: p.ref, rx: p.rx, ry: p.ry, out: [], sinking: !!p.solid && doomedSolid(p.solid),
         });
       }
     }
   }
 
   private link(a: Ledge): void {
-    const k = this.kit, up1 = rise(k);
+    const k = this.kit, v = a.id === 0 ? k.jumpTop : k.jump, up1 = rise(k, v);
     const extra = k.char === 'zip' ? up1 * 0.81 + 88 : k.char === 'vex' ? 260 : k.char === 'null' ? 84 : 0;
     const slack = k.char === 'null' ? 230 : k.char === 'zip' ? 220 : k.char === 'vex' ? 130 : 0;
     for (const b of this.ledges) {
@@ -165,8 +169,16 @@ export class Nav {
       const dy = a.y - b.y;
       if (dy > up1 + extra) continue;
       const gap = Math.max(0, b.x0 - a.x1, a.x0 - b.x1);
-      const T = k.jump / k.g + Math.sqrt((2 * Math.max(0, up1 - dy)) / k.g);
+      const T = v / k.g + Math.sqrt((2 * Math.max(0, up1 - dy)) / k.g);
       if (gap <= k.run * T + 14 + slack) this.join(a, b, dy, gap, up1);
+    }
+    if (k.wrap) for (const side of [-1, 1] as const) {
+      if (side < 0 ? a.x0 > k.w : a.x1 < WORLD_W - k.w) continue;
+      // Out of one side and in at the other, onto whatever is there at this height or below.
+      const x = side < 0 ? WORLD_W - k.w / 2 : k.w / 2, b = this.under(x, a.y - 3);
+      if (!b || b === a && a.x1 - a.x0 < 300) continue;
+      const e: Edge = { i: this.edges.length, a, b, how: 'wrap', l0: (side < 0 ? a.x0 : a.x1) - 2, l1: (side < 0 ? a.x0 : a.x1) + 2, land: x, hold: null, run: side, t: 0.15 + Math.sqrt((2 * Math.max(0, b.y - a.y)) / k.g), key: `${a.id}>${b.id}wrap` };
+      this.edges.push(e); a.out.push(e);
     }
   }
 
@@ -187,7 +199,7 @@ export class Nav {
     const walls = k.char === 'vex' && (wx0 < 20 || wx1 > WORLD_W - 20 || rects.some((r) => !r.oneway && !r.liquid && r.y1 - r.y0 > 24 && r.y0 < a.y - 20));
     const f = {} as Flight;
     const test = (how: Leap, x: number, vx: number, tx: number, hold: number | null): number => {
-      f.x = x; f.y = a.y; f.vx = vx; f.vy = how === 'fall' || how === 'drop' ? 0 : -k.jump;
+      f.x = x; f.y = a.y; f.vx = vx; f.vy = how === 'fall' || how === 'drop' ? 0 : a.id === 0 ? -k.jumpTop : -k.jump;
       f.wall = 0; f.airJumps = k.char === 'zip' ? 1 : 0; f.ready = true; f.float = 1.4; f.dash = 0; f.dx = 0; f.dy = 0;
       aim.x = tx; aim.hold = hold;
       return fly(k, rects, f, how, aim, b.x0, b.x1);
@@ -278,6 +290,8 @@ export class Nav {
   }
 }
 
+/** Changes when a solid comes, goes or starts to give way. */
+const census = (w: World) => { let n = 0; for (const s of w.solids) if (!s.gone) n += doomedSolid(s) ? 101 : 1; return n; };
 const glitchTag = (w: World) => { let s = ''; for (const a of w.active) s += a.def.id; return s; };
 
 /** Somewhere to be: a place on a ledge, how long it takes from there, and what to do once there. */

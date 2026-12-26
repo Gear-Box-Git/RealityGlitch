@@ -37,7 +37,11 @@ export function opening(w: World, p: Player, nav: Nav, sights: Sight[]): Strike 
       }
     } else if (p.char === 'brick') {
       const d = Math.sign(dx) || p.facing, nx = dx + (q.vx - p.vx) * 0.14, ny = dy + (q.vy - p.vy) * 0.1;
-      if (Math.abs(nx - 24 * d * sc) < 24 * sc + 7 * big - 3 && Math.abs(ny) < 22 * sc + 22 * big - 6) take(d, 0, worth + 0.15, q.id);
+      if (Math.abs(nx - 24 * d * sc) < 24 * sc + 7 * big - 3 && Math.abs(ny) < 22 * sc + 22 * big - 6) {
+        // Swings first at whoever comes for what he is carrying.
+        const guard = p.carrying > 0 && (q.vx - p.vx) * d < -40 ? 0.45 : 0;
+        take(d, 0, worth + 0.15 + guard, q.id);
+      }
     } else if (p.char === 'zip') {
       const ny = (dy * p.gdir) + ((q.vy - p.vy) * p.gdir) * 0.06;
       // Best from above: the board kicks down.
