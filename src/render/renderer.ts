@@ -61,6 +61,7 @@ export class Renderer {
       for (const s of w.solids) sc.solid(p, s, s.kind, w, 0);
     }
     sc.warm(p);
+    this.grade.strength = 1; this.grade.apply(p); this.grade.strength = 0;
   }
 
   /** Advance animation by one frame. Call once per rendered frame with the sim events since the last. */
@@ -87,7 +88,6 @@ export class Renderer {
     this.held = now;
 
     let want = GRADE[Math.min(3, w.active.length)];
-    if (w.crashed) want = Math.max(want, 0.3);
     if (w.active.length && w.pins.length) want = 1;
     const g = this.grade, d = want - g.strength;
     g.strength += d * (1 - Math.exp(-dt * (calm ? 1.6 : 9)));

@@ -202,7 +202,12 @@ export function withCrash(scene: Scene, w: World, reduceFlashing: () => boolean)
     }
   };
   return {
-    warm(p) { look = lookOf(scene, w); look.sky(); scene.backdrop(p, asCrashed(w), 0, false); },
+    warm(p) {
+      look = lookOf(scene, w);
+      scene.backdrop(p, asCrashed(w), 0, false);
+      drawFailingSky(p, look, 0, 0.5, 0, false);
+      for (const s of w.solids) drawIsland(p, look, s, false, false, 0, 1);
+    },
     get rim() { return amount > 0.6 ? 0xffc0a8 : scene.rim; },
     backdrop(p, _w, t, isCalm) {
       const wasCalm = calm;
