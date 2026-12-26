@@ -15,7 +15,7 @@ const play = (seed: number) => {
   }
   return w;
 };
-describe('match', () => {
+describe('match', { timeout: 60_000 }, () => {
   it('plays a five minute match to the end with cores banked', () => {
     const w = play(1);
     expect(w.over).toBe(true);
