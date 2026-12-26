@@ -1,15 +1,12 @@
 import { CREAM, GLITCH, GLITCH_LIGHT, PLAYER } from './palette.ts';
 import { Pix } from './pix.ts';
-import { drawCharacter, poseOf } from './characters.ts';
+import { carryPoint, drawCharacter, FigureAnimator } from './characters.ts';
 import { sceneFor, type Scene } from './scene.ts';
 import { WORLD_H, WORLD_W, type SimEvent } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
-import { CHARS } from '../sim/chars.ts';
+import { liquidAt } from '../sim/physics.ts';
 
 export interface VisualOptions { reduceFlashing: boolean; }
-
-/** Per-player animation memory that the sim has no need to know about. */
-interface Anim { stride: number; spin: number; }
 
 /**
  * Draws a World into a full-stage 640x316 buffer. The presenter then shows the camera's part of it.
@@ -17,22 +14,17 @@ interface Anim { stride: number; spin: number; }
  */
 export class Renderer {
   readonly pix = new Pix(WORLD_W, WORLD_H);
-  private anims: Anim[] = [];
+  private anims: FigureAnimator[] = [];
   private scene: Scene;
   private t = 0;
   constructor(readonly world: World, public opts: VisualOptions) {
     this.scene = sceneFor(world.level);
-    this.anims = world.players.map(() => ({ stride: 0, spin: 0 }));
+    this.anims = world.players.map((p) => new FigureAnimator(p.char));
   }
   /** Advance animation by one frame. Call once per rendered frame with the sim events since the last. */
   update(dt: number, _events: SimEvent[]): void {
     this.t += dt;
-    this.world.players.forEach((p, i) => {
-      const a = this.anims[i];
-      a.stride += (Math.abs(p.vx) * dt) / (11 * p.scale);
-      const to = p.gdir < 0 ? Math.PI : 0;
-      a.spin += (to - a.spin) * (1 - Math.exp(-dt * 9));
-    });
+    this.world.players.forEach((p, i) => { this.anims[i].update(dt, p); });
   }
   draw(): Pix {
     const p = this.pix, w = this.world;
@@ -66,9 +58,12 @@ export class Renderer {
     for (const c of w.cores) this.core(c.x, c.y + (c.loose ? 0 : Math.sin(t * 2.4 + c.id) * 2), c.id);
     w.players.forEach((q, i) => {
       if (q.dead > 0 || (q.invuln > 0 && q.stun <= 0 && Math.floor(t * 12) % 2)) return;
-      drawCharacter(p, poseOf(q, this.anims[i].stride, this.anims[i].spin, t, CHARS[q.char].actTime), q.x, q.y, sc.rim);
-      for (let n = 0; n < q.carrying; n++) this.core(q.x + q.facing * 6 * q.scale, q.y - q.gdir * (q.h / 2 + 12 + n * 9), n);
-      const my = q.y - q.gdir * (q.h / 2 + 14 + q.carrying * 10);
+      const pose = this.anims[i].pose;
+      pose.glitched = !calm && w.active.length > 0 && !this.opts.reduceFlashing && (t * 0.6 + i) % 1 < 0.12;
+      pose.water = q.wet && q.gdir > 0 ? liquidAt(w, q)?.s.y : undefined;
+      drawCharacter(p, pose, q.x, q.y, sc.rim);
+      let my = q.y - q.gdir * (q.h / 2 + 14);
+      for (let n = 0; n < q.carrying; n++) { const at = carryPoint(pose, q.x, q.y, n); this.core(at.x, at.y, n); my = at.y - q.gdir * 14; }
       p.poly([[q.x - 3, my - 4 * q.gdir], [q.x + 3, my - 4 * q.gdir], [q.x, my]], PLAYER[q.char]);
     });
   }
