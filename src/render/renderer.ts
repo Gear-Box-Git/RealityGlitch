@@ -1,21 +1,22 @@
 import { PLAYER } from './palette.ts';
 import { Pix } from './pix.ts';
-import { carryPoint, drawCharacter, FigureAnimator } from './characters.ts';
+import { carryPoint, drawCharacter, drawPigeon, FigureAnimator } from './characters.ts';
 import { liquidAt } from '../sim/physics.ts';
 import { sceneFor, type Scene } from './scene.ts';
-import { WORLD_H, WORLD_W, type Crate, type Echo, type Pin, type SimEvent } from '../sim/types.ts';
+import { WORLD_H, WORLD_W, type Crate, type Critter, type Echo, type Pin, type SimEvent } from '../sim/types.ts';
+import { withCrash } from './scenes/crash.ts';
 import type { World } from '../sim/world.ts';
 import { Grade } from './fx/grade.ts';
 import { Distort } from './fx/distort.ts';
 import { Feedback, drawnAt, newAnim, type Anim, type Near } from './fx/feedback.ts';
 import { drawEcho, stripe } from './fx/echo.ts';
-import { GLITCH_FX, late, missing, type FxCtx, type LateState } from './fx/glitchfx.ts';
+import { GLITCH_FX, missing, type FxCtx } from './fx/glitchfx.ts';
 import { coreTurn, drawBubble, drawCore, drawCrate, drawEdgeArrow, drawMarkers, drawPin, drawSavePoint, type Mark } from './fx/props.ts';
 
 export interface VisualOptions { reduceFlashing: boolean; }
 export interface View { x: number; y: number; w: number; h: number; }
 /** Things a scene may add without the renderer insisting on them. */
-type SceneExtras = Scene & { crate?(p: Pix, c: Crate, t: number): void; critter?(p: Pix, c: NonNullable<LateState['critters']>[number], t: number): void };
+type SceneExtras = Scene & { crate?(p: Pix, c: Crate, t: number): void };
 
 /** How far the world outside slides towards the purple, by number of glitches held. */
 const GRADE = [0, 0, 0.82, 0.95];
@@ -45,7 +46,7 @@ export class Renderer {
   private held = new Set<string>();
   private scratch = new Pix(SPR, SPR);
   constructor(readonly world: World, public opts: VisualOptions) {
-    this.scene = sceneFor(world.level);
+    this.scene = withCrash(sceneFor(world.level), world, () => this.opts.reduceFlashing);
     this.anims = world.players.map(newAnim);
     this.rigs = world.players.map((p) => new FigureAnimator(p.char));
     this.feedback = new Feedback(world, this.scene.rim, this.anims, (i, x, y) => this.snapshot(i, x, y));
@@ -59,7 +60,7 @@ export class Renderer {
       const a = this.anims[i];
       // A hard hit freezes the figure for a moment as well as its place.
       if (a.hold <= 0) this.rigs[i].update(dt, p);
-      a.spin = this.rigs[i].pose.spin;
+      a.spin = this.rigs[i].pose.spin; a.stride = this.rigs[i].pose.stride;
     });
     for (const e of w.echoes) if (!this.echoArt.has(e)) this.echoArt.set(e, stripe(this.snapshot(e.owner, e.x, e.y)));
     for (const e of events) {
@@ -138,7 +139,7 @@ export class Renderer {
     if (near(sv.x, sv.y - 20, 45)) drawSavePoint(p, sv.x, sv.y, sv.flash, t, still);
     for (const c of w.crates) if (near(c.x, c.y, c.w)) { if (sc.crate) sc.crate(p, c, t); else drawCrate(p, c); }
     if (!calm) for (const e of w.echoes) { const art = this.echoArt.get(e); if (art) drawEcho(p, art, e); }
-    if (sc.critter) for (const c of late(w).critters ?? []) if (near(c.x, c.y, Math.max(c.w, c.h))) sc.critter(p, c, t);
+    for (const c of w.critters) if (near(c.x, c.y, Math.max(c.w, c.h) * 1.5)) this.pigeon(p, c);
     if (pin) drawPin(p, pin, this.pinUp.get(pin) ?? 1);
     this.feedback.under(p, near);
     for (const c of w.cores) if (near(c.x, c.y, 20)) drawCore(p, c.x, c.y + (c.loose ? 0 : Math.sin(t * 2.4 + c.id) * 2), coreTurn(c, t));
@@ -161,6 +162,11 @@ export class Renderer {
     if (flip) { pose.facing = -pose.facing as 1 | -1; live.turn = -live.turn; }
     drawCharacter(dst, pose, x, y, this.scene.rim, alpha);
     if (flip) { pose.facing = -pose.facing as 1 | -1; live.turn = -live.turn; }
+  }
+  private pigeon(p: Pix, c: Critter): void {
+    const mode = c.state === 'idle' ? 'stand' : c.state === 'flap' || !c.grounded ? 'fly' : c.state;
+    const phase = mode === 'walk' ? c.phase / (Math.PI * 2) : this.t * (mode === 'fly' ? 5 : 1.1) + c.id;
+    drawPigeon(p, { x: c.x, y: c.y + (c.gdir * c.h) / 2, facing: (c.facing * c.gdir) as 1 | -1, scale: c.scale, phase, mode, rim: this.scene.rim, spin: c.gdir < 0 ? Math.PI : 0 });
   }
   /** Player i drawn alone into a fresh sprite centred on x,y. */
   private snapshot(i: number, x: number, y: number, flip = false): Pix {

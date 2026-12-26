@@ -12,7 +12,7 @@ import { makePigeon, stepCritters } from './critters.ts';
 import { stepContacts } from './contact.ts';
 import { rateAt } from './rules.ts';
 import { carry } from './physics.ts';
-import { startCrash, stepCrash } from './crash.ts';
+import { startCrash, stepCrash, type CrashState } from './crash.ts';
 
 const CALM = { grounded: false, fear: 0, runDir: 1 as const, runT: 0 };
 
@@ -84,6 +84,7 @@ export class World {
   left: number;
   tick = 0;
   crashed = false;
+  crash: CrashState | null = null;
   over = false;
   nextGlitch = GLITCH_EVERY;
   coreTimer = 0;
@@ -203,13 +204,14 @@ export class World {
 
   // ---- cores -----------------------------------------------------------
   spawnCore(): void {
-    const free = this.level.coreSpawns.map((_, i) => i).filter((i) => {
-      const s = this.level.coreSpawns[i];
-      return !this.cores.some((c) => c.spawn === i) && !this.players.some((p) => p.dead <= 0 && Math.hypot(p.x - s.x, p.y - s.y) < 60);
+    const spots = this.crash?.spots ?? this.level.coreSpawns;
+    const free = spots.map((_, i) => i).filter((i) => {
+      const s = spots[i];
+      return !this.cores.some((c) => (this.crash ? Math.hypot(c.x - s.x, c.y - s.y) < 40 : c.spawn === i)) && !this.players.some((p) => p.dead <= 0 && Math.hypot(p.x - s.x, p.y - s.y) < 60);
     });
     if (!free.length) return;
     const i = this.rng.pick(free);
-    const s = this.level.coreSpawns[i];
+    const s = spots[i];
     this.cores.push({ id: this.id(), x: s.x, y: s.y, vx: 0, vy: 0, loose: false, age: 0, lock: 0, spawn: i, ...CALM });
     this.events.push({ type: 'corespawn', x: s.x, y: s.y });
   }

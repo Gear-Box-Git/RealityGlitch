@@ -18,12 +18,12 @@ type Shape =
 
 /** What the renderer remembers about one player between frames. */
 export interface Anim {
-  spin: number;
+  stride: number; spin: number;
   /** Seconds left of a frozen hit, where it is frozen, and the catch-up afterwards. */
   hold: number; hx: number; hy: number; dx: number; dy: number;
   px: number; py: number; foot: number; trail: number;
 }
-export const newAnim = (p: Player): Anim => ({ spin: 0, hold: 0, hx: 0, hy: 0, dx: 0, dy: 0, px: p.x, py: p.y, foot: 0, trail: 0 });
+export const newAnim = (p: Player): Anim => ({ stride: 0, spin: 0, hold: 0, hx: 0, hy: 0, dx: 0, dy: 0, px: p.x, py: p.y, foot: 0, trail: 0 });
 /** Where a player is drawn, which lags the truth for a moment after a hard hit. */
 export const drawnAt = (p: Player, a: Anim): { x: number; y: number } => (a.hold > 0 ? { x: a.hx, y: a.hy } : { x: p.x + a.dx, y: p.y + a.dy });
 

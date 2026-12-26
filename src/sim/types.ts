@@ -150,6 +150,6 @@ export type SimEvent =
   /** Glitch moments. Ids: see FxId. */
   | { type: 'glitchfx'; id: FxId; x: number; y: number; p?: number }
   | { type: 'warn' | 'glitch' | 'unglitch'; id: string }
-  | { type: 'pinend' | 'corespawn' | 'islandfall' | 'crate' | 'fx'; x: number; y: number; id?: string }
+  | { type: 'pinend' | 'corespawn' | 'islandcrack' | 'islandfall' | 'islandrise' | 'crate' | 'fx'; x: number; y: number; id?: string }
   | { type: 'crash' | 'over' | 'start' }
   | { type: 'count'; n: number };
