@@ -1,89 +1,191 @@
-import { CREAM, GLITCH, GLITCH_LIGHT, PLAYER } from './palette.ts';
+import { PLAYER } from './palette.ts';
 import { Pix } from './pix.ts';
 import { drawCharacter, poseOf } from './characters.ts';
 import { sceneFor, type Scene } from './scene.ts';
-import { WORLD_H, WORLD_W, type SimEvent } from '../sim/types.ts';
+import { WORLD_H, WORLD_W, type Crate, type Echo, type Pin, type SimEvent } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 import { CHARS } from '../sim/chars.ts';
+import { Grade } from './fx/grade.ts';
+import { Distort } from './fx/distort.ts';
+import { Feedback, drawnAt, newAnim, type Anim, type Near } from './fx/feedback.ts';
+import { drawEcho, stripe } from './fx/echo.ts';
+import { GLITCH_FX, type FxCtx } from './fx/glitchfx.ts';
+import { coreTurn, drawBubble, drawCore, drawCrate, drawEdgeArrow, drawMarkers, drawPin, drawSavePoint, type Mark } from './fx/props.ts';
 
 export interface VisualOptions { reduceFlashing: boolean; }
+export interface View { x: number; y: number; w: number; h: number; }
+/** Things a scene may add without the renderer insisting on them. */
+type SceneExtras = Scene & { crate?(p: Pix, c: Crate, t: number): void };
 
-/** Per-player animation memory that the sim has no need to know about. */
-interface Anim { stride: number; spin: number; }
+/** How far the world outside slides towards the purple, by number of glitches held. */
+const GRADE = [0, 0, 0.5, 0.85];
+const FULL: View = { x: 0, y: 0, w: WORLD_W, h: WORLD_H };
+const SPR = 224;
 
 /**
  * Draws a World into a full-stage 640x316 buffer. The presenter then shows the camera's part of it.
- * Order: glitched world, colour grade, then the calm world again inside each Pin.
+ *
+ *   pass(glitched)  backdrop, terrain, telegraphs under, props, figures, particles
+ *   grade           lookup table towards purple
+ *   telegraphs over, tearing and scan bars
+ *   pass(calm)      the same world untouched, clipped to each Pin
+ *   markers         always last, always legible
  */
 export class Renderer {
   readonly pix = new Pix(WORLD_W, WORLD_H);
-  private anims: Anim[] = [];
-  private scene: Scene;
+  private anims: Anim[];
+  private scene: SceneExtras;
   private t = 0;
+  private grade = new Grade();
+  private distort = new Distort(WORLD_W, WORLD_H);
+  private feedback: Feedback;
+  private echoArt = new WeakMap<Echo, Pix>();
+  private pinUp = new WeakMap<Pin, 1 | -1>();
+  private held = new Set<string>();
+  private scratch = new Pix(SPR, SPR);
   constructor(readonly world: World, public opts: VisualOptions) {
     this.scene = sceneFor(world.level);
-    this.anims = world.players.map(() => ({ stride: 0, spin: 0 }));
+    this.anims = world.players.map(newAnim);
+    this.feedback = new Feedback(world, this.scene.rim, this.anims, (i, x, y) => this.snapshot(i, x, y));
   }
+
   /** Advance animation by one frame. Call once per rendered frame with the sim events since the last. */
-  update(dt: number, _events: SimEvent[]): void {
+  update(dt: number, events: SimEvent[]): void {
     this.t += dt;
-    this.world.players.forEach((p, i) => {
+    const w = this.world, calm = this.opts.reduceFlashing;
+    w.players.forEach((p, i) => {
       const a = this.anims[i];
-      a.stride += (Math.abs(p.vx) * dt) / (11 * p.scale);
+      if (a.hold <= 0) a.stride += (Math.abs(p.vx) * dt) / (11 * p.scale);
       const to = p.gdir < 0 ? Math.PI : 0;
       a.spin += (to - a.spin) * (1 - Math.exp(-dt * 9));
+      if (p.dead > 0) a.spin = 0;
     });
+    for (const e of w.echoes) if (!this.echoArt.has(e)) this.echoArt.set(e, stripe(this.snapshot(e.owner, e.x, e.y)));
+    for (const e of events) {
+      if (e.type === 'crash') this.distort.hit(1);
+      else if (e.type === 'islandfall') this.distort.hit(0.25);
+      else if (e.type === 'pin') { const pin = w.pins.find((q) => q.owner === e.p && !this.pinUp.has(q)); if (pin) this.pinUp.set(pin, pin.y < e.y ? -1 : 1); }
+    }
+    this.feedback.update(dt, events, calm);
+
+    const now = new Set(w.active.map((a) => a.def.id));
+    for (const id of now) if (!this.held.has(id)) this.distort.hit(1);
+    for (const id of this.held) if (!now.has(id)) this.distort.hit(0.6);
+    this.held = now;
+
+    let want = GRADE[Math.min(3, w.active.length)];
+    if (w.crashed) want = Math.max(want, 0.3);
+    if (w.active.length && w.pins.length) want = 1;
+    const g = this.grade, d = want - g.strength;
+    g.strength += d * (1 - Math.exp(-dt * (calm ? 1.6 : 9)));
+    if (Math.abs(d) < 0.01) g.strength = want;
+    this.distort.update(dt, w, w.active.length && w.pins.length ? 1 : Math.max(0, (g.strength - 0.2) * 0.9), calm);
   }
-  draw(): Pix {
-    const p = this.pix, w = this.world;
+
+  /** `view` is the part of the stage on show; it only decides who needs an arrow. */
+  draw(view: View = FULL): Pix {
+    const p = this.pix, w = this.world, calm = this.opts.reduceFlashing;
     p.noClip();
-    this.pass(false);
-    this.tears();
+    this.pass(false, () => true);
+    this.grade.apply(p);
+    this.telegraph('over');
+    this.distort.over(p, w, calm);
     for (const pin of w.pins) {
       if (pin.r < 2) continue;
       p.clipDisc(pin.x, pin.y, pin.r);
-      this.pass(true);
-      p.limb(pin.x, pin.y + 12, pin.x, pin.y - 6, 2, 2, CREAM);
-      p.glow(pin.x, pin.y - 8, 14, 0xff6a4a, 0.12); p.disc(pin.x, pin.y - 8, 4, 0xff6a4a);
+      this.pass(true, (x, y, r) => Math.abs(x - pin.x) < r + pin.r && Math.abs(y - pin.y) < r + pin.r, pin);
       p.noClip();
-      p.ring(pin.x, pin.y, pin.r + 2, 2, GLITCH); p.ring(pin.x, pin.y, pin.r, 2, 0xffffff);
+      drawBubble(p, pin, w.active.length ? 0xff60c8 : 0x4fb8b4);
     }
+    this.markers(view);
     return p;
   }
-  private pass(calm: boolean): void {
-    const p = this.pix, w = this.world, t = this.t, sc = this.scene;
+
+  private telegraph(layer: 'under' | 'over'): void {
+    const w = this.world, calm = this.opts.reduceFlashing;
+    for (const a of w.active) {
+      const hook = GLITCH_FX[a.def.id]?.[layer];
+      if (!hook) continue;
+      const c: FxCtx = {
+        p: this.pix, w, t: this.t, k: Math.min(1, a.age / 0.4), calm, at: (i) => drawnAt(w.players[i], this.anims[i]),
+        figure: (i, x, y, o = {}) => {
+          if (!o.striped) { this.figure(this.pix, i, x, y, 1, o.flip); return; }
+          this.pix.blit(stripe(this.snapshot(i, x, y, o.flip)), x - SPR / 2, y - SPR / 2);
+        },
+      };
+      hook(c);
+    }
+  }
+
+  /** The whole world once. `near` lets a bubble skip what it cannot show. */
+  private pass(calm: boolean, near: Near, pin?: Pin): void {
+    const p = this.pix, w = this.world, t = this.t, sc = this.scene, still = this.opts.reduceFlashing;
     sc.backdrop(p, w, t, calm);
+    this.motes(near);
+    if (!calm) this.distort.under(p);
     const swap = !calm && w.isActive('swap');
     for (const s of w.solids) {
-      if (s.gone) continue;
+      if (s.gone || !near(s.x + s.w / 2, s.y + s.h / 2, Math.max(s.w, s.h) / 2 + 60)) continue;
+      // An island about to drop trembles.
+      const j = !still && s.island && s.fallIn > 0 && s.fallIn < 2.5 && !w.inPin(s.x + s.w / 2, s.y) ? Math.round(Math.sin(t * 47 + s.id)) : 0;
+      p.ox -= j;
       sc.solid(p, s, swap && s.mat === 'stone' ? 'liquid' : swap && s.mat === 'water' ? 'solid' : s.kind, w, t);
+      p.ox += j;
     }
+    if (!calm) this.telegraph('under');
     const sv = w.save;
-    p.glow(sv.x, sv.y - 24, 46, 0x8ff5ee, 0.1); p.poly([[sv.x - 18, sv.y], [sv.x - 14, sv.y - 36], [sv.x + 14, sv.y - 36], [sv.x + 18, sv.y]], 0x12262e);
-    p.rect(sv.x - 12, sv.y - 32, 24, 18, sv.flash > 0 ? 0xffffff : 0x9ff8f4); p.rect(sv.x - 6, sv.y - 32, 12, 6, 0x12262e); p.rect(sv.x - 5, sv.y - 10, 10, 3, 0xe07038);
-    for (const c of w.crates) p.rect(c.x - c.w / 2, c.y - c.h / 2, c.w, c.h, 0xc8643a);
-    if (!calm) for (const e of w.echoes) for (let y = 0; y < e.h; y += 3) p.rect(e.x - e.w / 2 + Math.sin(y + e.t) * 2, e.y - e.h / 2 + y, e.w, 2, GLITCH, 0.8);
-    for (const c of w.cores) this.core(c.x, c.y + (c.loose ? 0 : Math.sin(t * 2.4 + c.id) * 2), c.id);
+    if (near(sv.x, sv.y - 20, 45)) drawSavePoint(p, sv.x, sv.y, sv.flash, t, still);
+    for (const c of w.crates) if (near(c.x, c.y, c.w)) { if (sc.crate) sc.crate(p, c, t); else drawCrate(p, c); }
+    if (!calm) for (const e of w.echoes) { const art = this.echoArt.get(e); if (art) drawEcho(p, art, e); }
+    if (pin) drawPin(p, pin, this.pinUp.get(pin) ?? 1);
+    this.feedback.under(p, near);
+    for (const c of w.cores) if (near(c.x, c.y, 20)) drawCore(p, c.x, c.y + (c.loose ? 0 : Math.sin(t * 2.4 + c.id) * 2), coreTurn(c, t));
     w.players.forEach((q, i) => {
-      if (q.dead > 0 || (q.invuln > 0 && q.stun <= 0 && Math.floor(t * 12) % 2)) return;
-      drawCharacter(p, poseOf(q, this.anims[i].stride, this.anims[i].spin, t, CHARS[q.char].actTime), q.x, q.y, sc.rim);
-      for (let n = 0; n < q.carrying; n++) this.core(q.x + q.facing * 6 * q.scale, q.y - q.gdir * (q.h / 2 + 12 + n * 9), n);
-      const my = q.y - q.gdir * (q.h / 2 + 14 + q.carrying * 10);
-      p.poly([[q.x - 3, my - 4 * q.gdir], [q.x + 3, my - 4 * q.gdir], [q.x, my]], PLAYER[q.char]);
+      if (q.dead > 0) return;
+      const at = drawnAt(q, this.anims[i]);
+      if (!near(at.x, at.y, 60 * q.scale)) return;
+      // Safe after a respawn or a hit: see-through, pulsing unless flashing is reduced.
+      const safe = q.invuln > 0 && q.stun <= 0, a = !safe ? 1 : still ? 0.6 : t % 0.16 < 0.08 ? 0.45 : 0.9;
+      this.figure(p, i, at.x, at.y, a);
+      for (let n = 0; n < q.carrying; n++) { const c = this.above(i, 10 + n * 11); drawCore(p, c.x + Math.cos(this.anims[i].spin) * q.facing * 5 * q.scale, c.y, t * 2.4 + n * 1.3); }
     });
+    this.feedback.over(p, near);
   }
-  private core(x: number, y: number, id: number): void {
-    const p = this.pix, s = Math.abs(Math.cos(this.t * 2.2 + id)) * 4 + 2.5;
-    p.glow(x, y, 17, 0xffd76a, 0.12);
-    p.poly([[x, y - 8], [x + s, y], [x, y + 8], [x - s, y]], 0xf2b43a); p.poly([[x, y - 8], [x + s, y], [x, y + 8]], 0xfff3b0);
+
+  private figure(dst: Pix, i: number, x: number, y: number, alpha = 1, flip = false): void {
+    const q = this.world.players[i], a = this.anims[i], pose = poseOf(q, a.stride, a.spin, this.t, CHARS[q.char].actTime);
+    if (flip) pose.facing = -pose.facing as 1 | -1;
+    drawCharacter(dst, pose, x, y, this.scene.rim, alpha);
   }
-  private tears(): void {
-    const w = this.world, p = this.pix;
-    if (!w.active.length && !w.warning) return;
-    const n = this.opts.reduceFlashing ? 0 : 3 + w.active.length * 2, k = Math.floor(this.t * 10);
-    for (let i = 0; i < n; i++) {
-      const h = Math.abs(Math.sin(k * 12.98 + i * 78.2)) * 43758.5, r = h - Math.floor(h);
-      if (r < 0.5) p.rect(r * 1200, (h * 7) % WORLD_H, 30 + r * 60, 1 + (i % 2), i % 3 ? GLITCH : GLITCH_LIGHT);
+  /** Player i drawn alone into a fresh sprite centred on x,y. */
+  private snapshot(i: number, x: number, y: number, flip = false): Pix {
+    const s = this.scratch;
+    s.erase(); s.ox = Math.round(x) - SPR / 2; s.oy = Math.round(y) - SPR / 2;
+    this.figure(s, i, Math.round(x), Math.round(y), 1, flip);
+    const out = new Pix(SPR, SPR);
+    out.data.set(s.data);
+    return out;
+  }
+  /** A point `d` beyond the crown of player i's head, whichever way up they are. */
+  private above(i: number, d: number): { x: number; y: number } {
+    const q = this.world.players[i], a = this.anims[i], at = drawnAt(q, a), l = q.h / 2 + d;
+    return { x: at.x + Math.sin(a.spin) * l, y: at.y - Math.cos(a.spin) * l };
+  }
+  /** Slow specks in the light. */
+  private motes(near: Near): void {
+    for (let i = 0; i < 26; i++) {
+      const u = i * 137.5, x = ((u * 3.1 + this.t * (3 + (i % 5)) + Math.sin(this.t * 0.6 + i) * 6) % (WORLD_W + 20)) - 10, y = (((u * 1.7 - this.t * (2 + (i % 4))) % WORLD_H) + WORLD_H) % WORLD_H;
+      if (near(x, y, 2)) this.pix.px(x, y, this.scene.rim, i % 3 ? 0.4 : 0.8);
     }
+  }
+  private markers(v: View): void {
+    const w = this.world, marks: Mark[] = [];
+    w.players.forEach((q, i) => {
+      if (q.dead > 0) return;
+      if (q.x < v.x - 2 || q.x > v.x + v.w + 2 || q.y < v.y - 6 || q.y > v.y + v.h + 6) { drawEdgeArrow(this.pix, q, v); return; }
+      const up = Math.cos(this.anims[i].spin) >= 0 ? 1 : -1, at = this.above(i, 8 * Math.sqrt(q.scale) + q.carrying * 11 + (q.carrying ? 5 : 0));
+      marks.push({ x: at.x, y: at.y, up, c: PLAYER[q.char], n: q.bot ? 0 : i + 1 });
+    });
+    drawMarkers(this.pix, marks, v.y, v.y + v.h);
   }
 }
