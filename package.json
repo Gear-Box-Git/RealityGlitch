@@ -12,12 +12,17 @@
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "shot": "node tools/run.mjs tools/shot.ts"
+    "shot": "node tools/run.mjs tools/shot.ts",
+    "dist": "npm run build && electron-builder --win portable zip --x64 --publish never",
+    "desktop": "npm run build && electron ."
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
-  }
+  },
+  "main": "desktop/main.cjs"
 }
