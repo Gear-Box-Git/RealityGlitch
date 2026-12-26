@@ -1,0 +1,238 @@
+import { WORLD_H, WORLD_W, type Input, type Player } from './types.ts';
+import type { World } from './world.ts';
+import { BODY_H, BODY_W, CHARS, GRAVITY } from './chars.ts';
+import { liquidAt, moveBody, unstick } from './physics.ts';
+
+const approach = (v: number, to: number, by: number) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
+const PIN_COOLDOWN = 25;
+
+export function killPlayer(w: World, p: Player): void {
+  if (p.dead > 0) return;
+  w.events.push({ type: 'fall', x: p.x, y: p.y, p: p.id });
+  p.stats.falls++;
+  // Cores lost down a hole return to a spawn point rather than vanishing.
+  w.coreTimer += p.carrying;
+  p.carrying = 0;
+  p.dead = 1.6;
+}
+
+function respawn(w: World, p: Player): void {
+  // Prefer the spawn point whose ground still exists, furthest from trouble.
+  const ok = w.level.spawns.filter((s) => w.solids.some((q) => !q.gone && q.kind !== 'liquid' && s.x > q.x + 8 && s.x < q.x + q.w - 8 && Math.abs(q.y - s.y) < 24));
+  const s = ok.length ? ok[(p.id + p.stats.falls) % ok.length] : { x: w.save.x, y: w.save.y };
+  const ground = w.solids.filter((q) => !q.gone && q.kind !== 'liquid' && s.x > q.x && s.x < q.x + q.w).sort((a, b) => Math.abs(a.y - s.y) - Math.abs(b.y - s.y))[0];
+  Object.assign(p, { x: s.x, y: (ground ? ground.y : s.y) - BODY_H / 2 - 30, vx: 0, vy: 0, dead: 0, invuln: 1.8, stun: 0, actT: 0, gdir: 1 });
+  w.events.push({ type: 'respawn', x: p.x, y: p.y, p: p.id });
+}
+
+/** Knock a player about. Returns false when they were immune. */
+export function hitPlayer(w: World, by: Player | null, p: Player, kx: number, ky: number, stun: number): boolean {
+  if (p.dead > 0 || p.invuln > 0) return false;
+  const m = CHARS[p.char].mass * Math.sqrt(p.scale);
+  p.vx = kx / m; p.vy = ky / Math.sqrt(m);
+  p.stun = stun / Math.sqrt(m);
+  p.invuln = p.stun + 0.5;
+  p.actT = 0; p.grounded = false;
+  if (p.carrying) w.dropCores(p, 1);
+  if (by) { by.stats.hits++; p.lastHitBy = by.id; }
+  w.events.push({ type: 'hit', x: p.x, y: p.y, p: p.id });
+  return true;
+}
+
+export function stepPlayer(w: World, p: Player, raw: Input, dt: number): void {
+  if (p.dead > 0) {
+    p.dead -= dt;
+    if (p.dead <= 0) respawn(w, p);
+    p.prev = { ...raw };
+    return;
+  }
+  const c = CHARS[p.char];
+  const inp = p.stun > 0 ? { ...raw, x: 0, y: 0, jump: false, act: false, pin: false } : raw;
+  p.input = inp;
+  const pressed = { jump: inp.jump && !p.prev.jump, act: inp.act && !p.prev.act, pin: inp.pin && !p.prev.pin };
+  p.prev = { ...inp };
+  for (const k of ['actCd', 'pinCd', 'stun', 'invuln', 'coyote', 'jumpBuf'] as const) p[k] = Math.max(0, p[k] - dt);
+
+  // --- size
+  const want = w.glitchAt('scale', p.x, p.y) ? p.scaleTo : 1;
+  if (p.scale !== want) {
+    const feet = p.y + (p.gdir * p.h) / 2;
+    p.scale = approach(p.scale, want, dt * 2.4);
+    p.w = BODY_W * p.scale; p.h = BODY_H * p.scale;
+    p.y = feet - (p.gdir * p.h) / 2;
+  }
+  const size = Math.sqrt(p.scale);
+
+  // --- gravity
+  const gdir: 1 | -1 = w.glitchAt('gravity', p.x, p.y) ? -1 : 1;
+  if (gdir !== p.gdir) { p.gdir = gdir; p.grounded = false; p.coyote = 0; }
+
+  // --- liquid
+  const liq = p.char === 'zip' ? null : liquidAt(w, p);
+  if (liq && !p.wet) w.events.push({ type: 'splash', x: p.x, y: liq.s.y, p: p.id });
+  p.wet = !!liq;
+
+  // --- run
+  const load = 1 - 0.07 * p.carrying;
+  const max = c.run * size * load * (p.wet ? 0.45 : 1);
+  if (p.actT <= 0 || p.char === 'zip') {
+    if (Math.abs(inp.x) > 0.2 && p.stun <= 0) {
+      p.facing = inp.x > 0 ? 1 : -1;
+      const turning = p.vx * inp.x < 0;
+      p.vx = approach(p.vx, inp.x * max, (p.grounded ? c.accel * (turning ? 1.6 : 1) : c.airAccel) * dt);
+    } else p.vx = approach(p.vx, 0, (p.grounded ? c.friction : c.friction * 0.25) * dt);
+  }
+
+  // --- jump
+  if (pressed.jump) p.jumpBuf = 0.12;
+  if (p.grounded || p.wet) { p.coyote = 0.09; p.airJumps = c.airJumps; p.floatLeft = 1.5; }
+  const canWall = p.char === 'vex' && p.wall !== 0 && !p.grounded;
+  if (p.jumpBuf > 0 && p.stun <= 0) {
+    let kind: 'jump' | 'airjump' | 'walljump' | null = null;
+    if (p.coyote > 0) kind = 'jump';
+    else if (canWall) { kind = 'walljump'; p.vx = -p.wall * 210; p.facing = -p.wall as 1 | -1; }
+    else if (p.airJumps > 0) { kind = 'airjump'; p.airJumps--; }
+    if (kind) {
+      if (w.glitchAt('echo', p.x, p.y)) leaveEcho(w, p);
+      p.vy = -p.gdir * c.jump * Math.sqrt(size) * (kind === 'airjump' ? 0.9 : p.wet ? 0.72 : 1);
+      p.jumpBuf = 0; p.coyote = 0; p.grounded = false; p.jumpHeld = true;
+      w.events.push({ type: kind, x: p.x, y: p.y + (p.gdir * p.h) / 2, p: p.id });
+    }
+  }
+  // Letting go early gives a short hop.
+  if (p.jumpHeld && !inp.jump) { p.jumpHeld = false; if (p.vy * p.gdir < -140) p.vy *= 0.5; }
+
+  // --- special move
+  if (pressed.act && p.actCd <= 0 && p.stun <= 0) startAct(w, p, inp);
+  if (p.actT > 0) stepAct(w, p, dt);
+
+  // --- pin
+  if (pressed.pin && p.pinCd <= 0) { p.pinCd = PIN_COOLDOWN; w.dropPin(p); }
+
+  // --- fall
+  if (!(p.char === 'vex' && p.actT > 0)) {
+    let g = GRAVITY * p.gdir;
+    const falling = p.vy * p.gdir > 0;
+    if (falling) g *= 1.12;
+    if (p.char === 'null' && inp.jump && falling && p.floatLeft > 0 && !p.wet) {
+      p.floatLeft -= dt;
+      p.vy = approach(p.vy, 34 * p.gdir, 1500 * dt);
+      g = 0;
+    }
+    if (liq) {
+      // Bob at chest height: sink until most of the body is under, then float.
+      const under = liq.depth - p.h * 0.62;
+      if (p.gdir > 0) { p.vy = approach(p.vy, Math.max(-60, Math.min(60, -under * 5)), 1400 * dt); g = 0; }
+    }
+    if (canWall && falling && inp.x * p.wall > 0) p.vy = approach(p.vy, 70 * p.gdir, 2000 * dt);
+    p.vy = Math.max(-520, Math.min(520, p.vy + g * dt));
+  }
+
+  // --- move
+  const was = p.grounded, fell = p.vy * p.gdir;
+  const drop = inp.y * p.gdir > 0.6;
+  const r = moveBody(w, p, dt, p.gdir, drop);
+  unstick(w, p, p.gdir);
+  hoverOverLiquid(w, p, r);
+  p.grounded = r.hitY === p.gdir;
+  p.groundId = p.grounded ? r.groundId : -1;
+  p.wall = r.hitX;
+  if (p.grounded && !was && fell > 120) w.events.push({ type: 'land', x: p.x, y: p.y + (p.gdir * p.h) / 2, p: p.id, n: fell });
+  if (p.y - p.h / 2 > WORLD_H + 24 || p.x < -60 || p.x > WORLD_W + 60) { killPlayer(w, p); return; }
+
+  // --- push crates
+  for (const cr of w.crates) {
+    if (r.hitX && Math.abs(cr.y - p.y) < (cr.h + p.h) / 2 && Math.abs(cr.x - p.x) < (cr.w + p.w) / 2 + 2 && Math.sign(cr.x - p.x) === r.hitX) {
+      cr.vx = r.hitX * c.run * 0.5 * Math.min(1.4, c.mass);
+    }
+  }
+  bank(w, p, dt);
+}
+
+/** Zip's board rides on top of any liquid. */
+function hoverOverLiquid(w: World, p: Player, r: { hitY: number; groundId: number }): void {
+  if (p.char !== 'zip' || p.gdir < 0) return;
+  const l = liquidAt(w, p);
+  if (l && l.depth < p.h && p.vy >= 0) { p.y = l.s.y - p.h / 2; p.vy = 0; r.hitY = 1; r.groundId = l.s.id; }
+}
+
+function leaveEcho(w: World, p: Player): void {
+  w.echoes.push({ x: p.x, y: p.y, w: 26 * p.scale, h: p.h * 0.94, t: 7, owner: p.id, facing: p.facing, char: p.char });
+  const mine = w.echoes.filter((e) => e.owner === p.id);
+  if (mine.length > 4) w.echoes.splice(w.echoes.indexOf(mine[0]), 1);
+  w.events.push({ type: 'echo', x: p.x, y: p.y, p: p.id });
+}
+
+function bank(w: World, p: Player, dt: number): void {
+  const s = w.save;
+  const near = Math.abs(p.x - s.x) < 16 + p.w / 2 && p.y + p.h / 2 > s.y - 44 && p.y - p.h / 2 < s.y + 6;
+  if (!near || p.carrying <= 0 || p.stun > 0) { p.bankT = 0; return; }
+  p.bankT += dt;
+  if (p.bankT > 0.22) {
+    p.bankT = 0; p.carrying--; p.banked++; s.flash = 0.6;
+    w.events.push({ type: 'bank', x: s.x, y: s.y - 30, p: p.id, n: p.banked });
+  }
+}
+
+function startAct(w: World, p: Player, inp: Input): void {
+  const c = CHARS[p.char];
+  p.actT = c.actTime; p.actCd = c.actCd; p.actHit = 0;
+  const l = Math.hypot(inp.x, inp.y);
+  p.actX = l > 0.3 ? inp.x / l : p.facing;
+  p.actY = l > 0.3 ? inp.y / l : 0;
+  if (p.char === 'zip') p.vy = -p.gdir * 400;
+  if (p.char === 'null') blink(w, p);
+  w.events.push({ type: 'act', x: p.x, y: p.y, p: p.id });
+}
+
+/** Null steps out of the picture and back in further along, taking a core from anyone in the way. */
+function blink(w: World, p: Player): void {
+  const x0 = p.x, y0 = p.y, dist = 84;
+  for (let d = dist; d >= 12; d -= 6) {
+    const b = { ...p, x: Math.max(p.w, Math.min(WORLD_W - p.w, x0 + p.actX * d)), y: Math.max(p.h / 2, y0 + p.actY * d) };
+    if (b.y > WORLD_H - 10 || unstick(w, { ...b }, p.gdir)) continue;
+    p.x = b.x; p.y = b.y; break;
+  }
+  p.vx = p.actX * 120; p.vy = p.actY * 60; p.grounded = false;
+  for (const q of w.players) {
+    if (q === p || q.dead > 0 || q.invuln > 0) continue;
+    // Distance from the rival to the path of the blink.
+    const lx = p.x - x0, ly = p.y - y0, ll = lx * lx + ly * ly || 1;
+    const t = Math.max(0, Math.min(1, ((q.x - x0) * lx + (q.y - y0) * ly) / ll));
+    if (Math.hypot(q.x - x0 - lx * t, (q.y - y0 - ly * t) * 0.6) > 18 * Math.max(1, q.scale)) continue;
+    if (q.carrying > 0 && p.carrying < CHARS.null.carry) { q.carrying--; p.carrying++; p.stats.steals++; }
+    hitPlayer(w, p, q, p.actX * 90, -q.gdir * 120, 0.35);
+  }
+}
+
+function stepAct(w: World, p: Player, dt: number): void {
+  p.actT -= dt;
+  const c = CHARS[p.char];
+  const done = c.actTime - p.actT;
+  let hx = 0, hy = 0, rw = 0, rh = 0, kx = 0, ky = 0, stun = 0;
+  if (p.char === 'vex') {
+    p.vx = p.actX * 430; p.vy = p.actY * 400;
+    if (p.actT <= 0) { p.vx *= 0.45; p.vy *= 0.4; }
+    hx = p.actX * 14; rw = 22; rh = 26; kx = p.actX * 190; ky = -p.gdir * 170; stun = 0.5;
+  } else if (p.char === 'brick') {
+    if (done < 0.1) return;
+    if (p.grounded) p.vx = approach(p.vx, 0, 700 * dt);
+    hx = p.facing * 24; hy = -p.gdir * 2; rw = 24; rh = 22; kx = p.facing * 400; ky = -p.gdir * 240; stun = 0.9;
+    for (const cr of w.crates) {
+      if (!(p.actHit & (1 << (8 + (cr.id % 20)))) && Math.abs(cr.x - p.x - hx * p.scale) < rw * p.scale + cr.w / 2 && Math.abs(cr.y - p.y) < 34 * p.scale) {
+        p.actHit |= 1 << (8 + (cr.id % 20));
+        cr.vx = p.facing * 420; cr.vy = -p.gdir * 160;
+        w.events.push({ type: 'crate', x: cr.x, y: cr.y });
+      }
+    }
+  } else if (p.char === 'zip') {
+    hy = p.gdir * 26; rw = 24; rh = 24; kx = p.facing * 120; ky = p.gdir * 200; stun = 0.45;
+  } else return;
+  for (const q of w.players) {
+    if (q === p || q.dead > 0 || p.actHit & (1 << q.id)) continue;
+    if (Math.abs(q.x - p.x - hx * p.scale) < rw * p.scale + q.w / 2 && Math.abs(q.y - p.y - hy * p.scale) < rh * p.scale + q.h / 2) {
+      p.actHit |= 1 << q.id;
+      hitPlayer(w, p, q, kx * Math.sqrt(p.scale), ky, stun);
+    }
+  }
+}
