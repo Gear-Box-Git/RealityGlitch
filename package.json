@@ -1,7 +1,7 @@
 {
   "name": "the-reality-glitch",
   "productName": "The Reality Glitch",
-  "version": "0.1.0",
+  "version": "0.5.0",
   "description": "A cinematic 2D pixel-art party platformer for 2 to 4 players on one screen.",
   "license": "MIT",
   "author": "The Reality Glitch contributors",
@@ -13,12 +13,21 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "botlab": "node tools/run.mjs tools/botlab.ts",
-    "shot": "node tools/run.mjs tools/shot.ts"
+    "shot": "node tools/run.mjs tools/shot.ts",
+    "dist": "npm run build && electron-builder --win portable zip --x64 --publish never",
+    "desktop": "npm run build && electron ."
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
+  },
+  "main": "desktop/main.cjs",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Gear-Box-Git/RealityGlitch.git"
   }
 }
