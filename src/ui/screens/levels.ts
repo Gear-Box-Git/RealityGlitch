@@ -68,7 +68,7 @@ export class LevelScreen implements Screen {
       if (i < LEVELS.length) p.blit(this.thumbs[i].pix, tx, ty);
       else { p.rect(tx, ty, TW, TH, PANEL_2); text(p, '?', tx + TW / 2, ty + 6, AMBER, { align: 'c', scale: 3 }); }
       const name = i < LEVELS.length ? LEVELS[i].name : 'RANDOM';
-      text(p, name.length > 10 ? name.split(' ').slice(-1)[0].slice(0, 10) : name, tx + TW / 2, ty + TH + 4, on ? 0x1a1626 : CREAM, { align: 'c' });
+      text(p, short(name), tx + TW / 2, ty + TH + 4, on ? 0x1a1626 : CREAM, { align: 'c' });
       app.hot(tx - 1, ty - 3, 66, TH + 18, () => { if (this.at === i && app.t - this.hoverAt > 0.12) this.go(app); }, () => { if (this.at !== i) { this.at = i; this.hoverAt = app.t; } });
     }
     app.hot(10, 24, 320, 158, () => this.go(app));
@@ -76,5 +76,7 @@ export class LevelScreen implements Screen {
   }
   private hoverAt = 0;
 }
+/** As many whole words as fit under a thumbnail. */
+const short = (s: string): string => s.split(' ').reduce((a, b) => (a.length + 1 + b.length <= 10 ? `${a} ${b}` : a)).slice(0, 10);
 /** While "random" is chosen the picture flicks through every place. */
 const flick = (n: number) => Math.floor(n / 70) % LEVELS.length;

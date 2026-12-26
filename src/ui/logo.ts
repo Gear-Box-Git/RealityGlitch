@@ -1,4 +1,4 @@
-import { mix, type Color, type Pix } from '../render/pix.ts';
+import type { Color, Pix } from '../render/pix.ts';
 
 /**
  * Original title lettering: square capitals on an 11x16 grid with nicked corners.
@@ -30,11 +30,10 @@ export function drawLogo(p: Pix, x: number, y: number, shadow: Color, slip = 0):
       if (ch === ' ') { cx += (SPACE - GAP) * 2; continue; }
       const [w, blocks] = L[ch];
       for (const [bx, by, bw, bh] of blocks) for (let r = by; r < by + bh; r++) {
-        const off = n > 12 && r >= 5 && r < 8 ? Math.round(slip * 3) * 2 : 0, px = Math.round(cx) + bx * 2 + off, py = y + r * 2;
+        const off = n > 12 && r >= 5 && r < 8 ? Math.round(slip * 2) * 2 : 0, px = Math.round(cx) + bx * 2 + off, py = y + r * 2;
         if (!pass) { p.rect(px + 2, py + 2, bw * 2, 3, shadow); p.rect(px, py + 2, bw * 2, 3, shadow); } else p.rect(px, py, bw * 2, 2, r > 10 ? FOOT : FACE);
       }
       cx += (w + GAP) * 2;
     }
   }
 }
-export const shade = (c: Color, k: number): Color => mix(c, 0x000000, k);

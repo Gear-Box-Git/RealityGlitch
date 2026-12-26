@@ -22,7 +22,7 @@ const SAVE: Page = {
   words: ['TAKE GLOWING CORES TO THE SAVE POINT.', 'STAND ON IT AND THEY BANK ONE BY ONE. ONLY BANKED CORES COUNT.', 'A HIT KNOCKS A CORE LOOSE FOR ANYONE TO GRAB.', 'MOST CORES AFTER FIVE MINUTES WINS.'],
   script: {
     chars: ['vex', 'brick'], seconds: 6,
-    setup(w) { place(w, 0, 190, 1); place(w, 1, 470, 3, -1); w.crates.length = 0; },
+    setup(w) { place(w, 0, 190, 1); place(w, 1, 432, 3, -1); w.crates.length = 0; },
     play(w, t, i) { const [v, b] = w.players; i[0].x = v.carrying ? Number(v.x < 312) : t > 1.8 ? -1 : 0; i[1].x = b.carrying ? -Number(b.x > 334 && t > 1.2) : t > 4.4 ? 1 : 0; },
   },
 };
@@ -154,13 +154,16 @@ export class HowToScreen implements Screen {
     text(p, 'POINT DOWN ON A THIN PLATFORM TO DROP THROUGH IT', 66, 192 + 45, TEXT_DIM);
   }
   private glitches(p: Pix, app: App): void {
-    const show = 15, first = Math.max(0, Math.min(this.g - 7, GLITCHES.length - show)), rh = 13;
+    const show = 14, first = Math.max(0, Math.min(this.g - 7, GLITCHES.length - show)), rh = 13;
     GLITCHES.slice(first, first + show).forEach((g, j) => {
       const i = first + j, y = 42 + j * rh, on = i === this.g;
       if (on) { p.rect(6, y, 142, rh, GLITCH); }
       text(p, g.caption, 11, y + 3, on ? 0x14101e : GLITCH_LIGHT);
       app.hot(6, y, 142, rh, () => { this.g = i; this.load(); app.audio.ui('move'); });
     });
+    const below = GLITCHES.length - first - show;
+    if (below > 0) text(p, `↓ ${below} MORE`, 11, 42 + show * rh + 3, TEXT_DIM);
+    if (first > 0 && below <= 0) text(p, `↑ ${first} MORE`, 11, 42 + show * rh + 3, TEXT_DIM);
     const g = GLITCHES[this.g];
     picture(p, this.demo!.draw(), 0, 0, 640, 316, 152, 42, 320, 158);
     text(p, g.hint, 152, 208, CREAM);

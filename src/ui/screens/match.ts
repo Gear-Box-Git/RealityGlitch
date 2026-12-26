@@ -46,7 +46,7 @@ export class MatchScreen implements Screen {
   /** Give a seat to a bot, or to another device. */
   hand(i: number, dev: Device | null): void { this.setup.seats[i].dev = dev; this.world.players[i].bot = !dev; if (!dev) this.tags[i] = 'BOT'; }
 
-  pause(by: string | null = null): void { if (this.app.top === this && !this.world.over) { this.app.audio.ui('pause'); this.app.push(new PauseScreen(this, by)); } }
+  pause(by: string | null = null): void { if (this.app.top === this && !this.world.over) { this.app.audio.ui('back'); this.app.push(new PauseScreen(this, by)); } }
   hidden(): void { this.pause(); }
   nav(_: App, n: Nav): void {
     // The controller's right button is a game button here, so only Start pauses.
@@ -110,7 +110,7 @@ export class ReconnectScreen implements Screen {
     const i = this.match.lost()[0];
     if (i === undefined) return;
     const free = !this.match.setup.seats.some((s) => sameDevice(s.dev, n.dev));
-    if ((n.kind === 'ok' || n.jump) && free) { app.audio.ui('join'); this.match.hand(i, n.dev); }
+    if ((n.kind === 'ok' || n.jump) && free) { app.audio.ui('start'); this.match.hand(i, n.dev); }
     else if (n.kind === 'back') { app.audio.ui('back'); this.match.hand(i, null); }
   }
   draw(p: Pix, app: App): void {

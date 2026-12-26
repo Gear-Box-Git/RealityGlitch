@@ -19,7 +19,7 @@ export class JoinScreen implements Screen {
   constructor(app: App, first: Device | null) { this.line = new Lineup(app.settings.botSkill); if (first && app.hub.connected(first)) this.line.join(first); }
   enter(): void { this.line.unready(); this.editor = null; }
   private go(app: App): void {
-    if (!this.line.allReady) { app.audio.ui('deny'); return; }
+    if (!this.line.allReady) { app.audio.ui('error'); return; }
     app.audio.ui('ok');
     const seats: MatchSeat[] = this.line.seats.flatMap((s): MatchSeat[] => (s.type === 'closed' ? [] : s.type === 'bot' ? [{ char: s.char, dev: null, skill: s.skill }] : [{ char: s.char, dev: s.dev, skill: this.line.skill }]));
     app.push(new LevelScreen(seats));
@@ -29,7 +29,7 @@ export class JoinScreen implements Screen {
     const s = this.line.seats[i];
     if (s.type !== 'human') return;
     if (this.line.allReady) { this.go(app); return; }
-    s.ready = !s.ready; app.audio.ui(s.ready ? 'ready' : 'back');
+    s.ready = !s.ready; app.audio.ui(s.ready ? 'start' : 'back');
   }
   tick(app: App): void {
     this.line.seats.forEach((s, i) => { if (s.type === 'human' && !app.hub.connected(s.dev)) this.line.leave(i); });
@@ -39,7 +39,7 @@ export class JoinScreen implements Screen {
     const i = this.line.seatOf(n.dev), k = n.kind, L = this.line;
     if (n.esc) { app.audio.ui('back'); if (this.editor) this.editor = null; else app.pop(); return; }
     if (i < 0) {
-      if (k === 'ok' || n.jump) { if (L.join(n.dev) >= 0) app.audio.ui('join'); else app.audio.ui('deny'); if (this.edit >= 0 && L.seats[this.edit].type === 'human') this.editor = null; }
+      if (k === 'ok' || n.jump) { if (L.join(n.dev) >= 0) app.audio.ui('start'); else app.audio.ui('error'); if (this.edit >= 0 && L.seats[this.edit].type === 'human') this.editor = null; }
       else if (k === 'back') { app.audio.ui('back'); app.pop(); }
       return;
     }

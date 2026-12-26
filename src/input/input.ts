@@ -26,8 +26,6 @@ export class InputHub {
   /** Set while a rebinding prompt is up: the next raw press goes here instead of anywhere else. */
   capture: ((press: { key?: string; button?: number }) => void) | null = null;
   onActivity: () => void = () => {};
-  onPadLost: (index: number) => void = () => {};
-  onPadFound: (index: number) => void = () => {};
 
   private down = new Set<string>();
   /** Pressed since the last tick, so a tap shorter than a tick still counts. */
@@ -87,7 +85,7 @@ export class InputHub {
   private pollPad(i: number, g: Gamepad | null): void {
     const was = this.pads[i];
     if (!g || g.connected === false) {
-      if (was) { this.pads[i] = null; for (const k of [...this.mute]) if (k.startsWith(`p${i}:`)) this.mute.delete(k); this.onPadLost(i); }
+      if (was) { this.pads[i] = null; for (const k of [...this.mute]) if (k.startsWith(`p${i}:`)) this.mute.delete(k); }
       return;
     }
     const buttons = g.buttons.map((b) => b.pressed || b.value > 0.5), dz = (v = 0) => (Math.abs(v) < DEAD ? 0 : v);
@@ -100,7 +98,7 @@ export class InputHub {
     }
     const st: PadState = { id: g.id, style: padStyle(g.id), buttons, x, y };
     this.pads[i] = st;
-    if (!was) { buttons.forEach((b, n) => { if (b) this.mute.add(`p${i}:${n}`); }); this.onPadFound(i); return; }
+    if (!was) { buttons.forEach((b, n) => { if (b) this.mute.add(`p${i}:${n}`); }); return; }
     const dev: Device = { kind: 'pad', index: i };
     buttons.forEach((b, n) => {
       if (!b) { this.mute.delete(`p${i}:${n}`); return; }

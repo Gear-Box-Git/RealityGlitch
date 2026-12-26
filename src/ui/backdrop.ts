@@ -2,9 +2,10 @@ import type { Pix } from '../render/pix.ts';
 
 /**
  * The rooftop at dusk behind the title and the menus, drawn over the whole 480x270 picture.
- * To swap in the finished scene, point `titleBackdrop` at it.
+ * `tear` opens the sky from 0 (whole) to 1. The finished scene plugs in at the last line:
+ * (p, t, tear) => drawTitleBackdrop(p, t, 480, 270, tear)
  */
-export type Backdrop = (p: Pix, t: number, calm: boolean) => void;
+export type Backdrop = (p: Pix, t: number, tear: number) => void;
 /** Where the rivals' feet go. */
 export const ROOF_Y = 219;
 

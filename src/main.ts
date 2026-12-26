@@ -12,7 +12,7 @@ const screen = new Presenter(canvas);
 // The audio engine plugs in here: new App(new AudioEngine()).
 const app = new App();
 const link = deepLink(location.search);
-const loop = new FixedStep(link?.speed);
+const loop = new FixedStep();
 
 app.hub.attach(window);
 app.hub.onActivity = () => app.audio.unlock();
@@ -30,6 +30,8 @@ let stale = true;
 addEventListener('resize', () => { stale = true; });
 function frame(now: number): void {
   requestAnimationFrame(frame);
+  // A test link hurries the match, not the menus.
+  loop.speed = app.top.name === 'match' ? link?.speed ?? 1 : 1;
   const n = loop.ticks(now);
   for (let i = 0; i < n; i++) app.tick();
   // Checked every frame because moving between monitors changes the pixel ratio without a resize.

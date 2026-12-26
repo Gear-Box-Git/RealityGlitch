@@ -54,6 +54,7 @@ export class App {
   private apply(): void {
     const s = this.settings;
     this.hub.bindings = s.bindings;
+    this.audio.reduce = s.reduceFlashing;
     this.audio.setVolumes({ master: s.master / 10, music: s.music / 10, sfx: s.sfx / 10 });
   }
   changed(): void { this.apply(); saveSettings(this.settings); }

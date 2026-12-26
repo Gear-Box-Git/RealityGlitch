@@ -55,8 +55,8 @@ export class ControlsScreen implements Screen {
       if (key === 'Escape') { this.end(app); return; }
       if ((this.c === 3) !== (button !== undefined)) return;
       const ok = this.c === 3 ? bindPad(b, a as PadAction, button!) : bindKey(b, this.c, a, key!);
-      if (!ok) { this.denied = 'THAT ONE IS TAKEN BY THE SYSTEM. TRY ANOTHER'; app.audio.ui('deny'); return; }
-      app.changed(); app.audio.ui('ready'); this.end(app);
+      if (!ok) { this.denied = 'THAT ONE IS TAKEN BY THE SYSTEM. TRY ANOTHER'; app.audio.ui('error'); return; }
+      app.changed(); app.audio.ui('start'); this.end(app);
     };
   }
   private end(app: App): void { app.hub.capture = null; this.waiting = false; app.hub.muteHeld(); }
@@ -93,7 +93,7 @@ export class ControlsScreen implements Screen {
       }
     });
     const on = this.r === ACTIONS.length;
-    p.rect(X0, 228, 160, 17, on ? CREAM : PANEL_2); text(p, 'RESET ALL CONTROLS', X0 + 80, 233, on ? 0x1a1626 : CREAM, { align: 'c' });
+    if (!this.waiting) { p.rect(X0, 228, 160, 17, on ? CREAM : PANEL_2); text(p, 'RESET ALL CONTROLS', X0 + 80, 233, on ? 0x1a1626 : CREAM, { align: 'c' }); }
     app.hot(X0, 228, 160, 17, () => { if (!this.waiting) this.begin(app); }, () => { if (!this.waiting) this.r = ACTIONS.length; });
     if (this.waiting) text(p, this.denied || (this.c === 3 && !pad ? 'NO CONTROLLER FOUND. ESC TO CANCEL' : 'PRESS THE NEW ONE, OR ESC TO CANCEL'), W - 14, 233, AMBER, { align: 'r' });
     chrome(p, app, 'CONTROLS', this.waiting ? [] : okBack(app, 'CHANGE', 'BACK'), 'ESC OR START PAUSES A MATCH');

@@ -14,10 +14,12 @@ import { SettingsScreen } from './settings.ts';
 
 /** The rooftop, the lettering and the four rivals. `spread` is where they stand. */
 function scene(p: Pix, app: App, xs: number[]): void {
-  titleBackdrop(p, app.t, app.calm);
-  CHAR_IDS.forEach((c, i) => figure(p, menuPose(c, app.t + i * 1.7, { scale: 2 }), xs[i], ROOF_Y - (c === 'zip' ? 2 : c === 'null' ? 8 : 0), 0xffe0a0));
+  // Every eleven seconds the sky opens for a while, slowly and without a flash.
+  const c = app.t % 11, tear = app.calm ? 0 : Math.max(0, Math.min(1, (c - 6) * 1.6, (10 - c) * 1.6));
+  titleBackdrop(p, app.t, tear);
+  CHAR_IDS.forEach((id, i) => figure(p, menuPose(id, app.t + i * 1.7, { scale: 2 }), xs[i], ROOF_Y - (id === 'zip' ? 2 : id === 'null' ? 8 : 0), 0xffe0a0));
   // Now and then one slice of the last word slips, and is back before you are sure.
-  const k = app.t % 7, slip = app.calm ? 0 : k > 6.7 ? 1 : k > 6.6 || (k > 3 && k < 3.08) ? 0.5 : 0;
+  const slip = app.calm ? 0 : c > 6 && c < 6.3 ? 1 : (c > 3 && c < 3.1) || (c > 9.9 && c < 10) ? 0.5 : 0;
   drawLogo(p, Math.round((W - LOGO_W) / 2), 38, 0x28184c, slip);
 }
 

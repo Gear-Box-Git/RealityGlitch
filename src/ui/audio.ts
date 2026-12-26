@@ -3,10 +3,12 @@ import type { World } from '../sim/world.ts';
 
 export type Track = 'title' | 'yard' | 'market' | 'rooftop' | 'harbour' | 'warehouse' | 'tower' | 'results';
 export const LEVEL_TRACKS: readonly string[] = ['yard', 'market', 'rooftop', 'harbour', 'warehouse', 'tower'];
-export type UiSound = 'move' | 'ok' | 'back' | 'join' | 'ready' | 'deny' | 'pause';
+export type UiSound = 'move' | 'ok' | 'back' | 'start' | 'error';
 
 /** Everything the front end needs from the audio engine. */
 export interface AudioPort {
+  /** Follows the reduce-flashing option. */
+  reduce?: boolean;
   unlock(): void;
   setVolumes(v: { master: number; music: number; sfx: number }): void;
   playMusic(track: Track | null): void;
