@@ -39,7 +39,7 @@ describe('characters', () => {
   });
   it('keeps the planted foot still while running', () => {
     for (const c of ['vex', 'brick'] as const) for (const v of [60, 120, 180]) {
-      const j = new Joints(), dist = 0.5, step = strideStep(c, v, 1, dist), px = 0.5 * (c === 'brick' ? 1.02 : 1);
+      const j = new Joints(), dist = 0.5, step = strideStep(c, v, 1, dist), px = 0.5 * (c === 'brick' ? 1.07 : 1);
       // From just after contact, before the heel lifts.
       const at = (i: number) => { solve({ ...menuPose(c, 'run', 0), vx: v, stride: 0.05 + step * i }, j); return j.nx * px + dist * i; };
       const x0 = at(0);

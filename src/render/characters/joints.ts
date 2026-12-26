@@ -42,7 +42,7 @@ export interface Build {
 }
 export const BUILD: Record<CharId, Build> = {
   vex: { size: 1, hip: 40.5, torso: 27, thigh: 18.7, shin: 18.7, sx: -0.5, sy: 23.5, upper: 12.5, fore: 13, upperF: 12.5, foreF: 13 },
-  brick: { size: 1.02, hip: 39, torso: 26, thigh: 18, shin: 18, sx: -0.5, sy: 21.5, upper: 14, fore: 27, upperF: 14, foreF: 14 },
+  brick: { size: 1.07, hip: 39, torso: 26, thigh: 18, shin: 18, sx: 1, sy: 21, upper: 14, fore: 27, upperF: 14, foreF: 14 },
   zip: { size: 0.94, hip: 43, torso: 24, thigh: 20.5, shin: 18, sx: 0.5, sy: 21, upper: 14.5, fore: 13.5, upperF: 14.5, foreF: 13.5 },
   null: { size: 0.9, hip: 44, torso: 30, thigh: 0, shin: 0, sx: 1, sy: 25, upper: 15.5, fore: 15, upperF: 15.5, foreF: 15 },
 };

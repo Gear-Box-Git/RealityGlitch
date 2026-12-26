@@ -71,10 +71,10 @@ const SWING = [0, 0, 0, 0, 0.18, -30, 15, 1.2, 0.4, -21, 27, 1.45, 0.66, -3, 20,
 const foot = { x: 0, y: 0, a: 0 };
 /** Ankle for one leg at phase 0..1 (0 is contact). The planted part pivots on the ball of the foot. */
 function gait(phase: number, r: number): void {
-  const p = phase - Math.floor(phase), s = stance(r), d = span(r), front = d * 0.55;
+  const p = phase - Math.floor(phase), s = stance(r), d = span(r), front = d * 0.55 + 2;
   const planted = (u: number) => {
     const a = 0.95 * Math.pow(clamp((u - 0.5) * 2), 1.4), ball = front - d * u;
-    foot.a = a; foot.x = ball - 6 * Math.cos(a) + 5 * Math.sin(a); foot.y = 6 * Math.sin(a) + 5 * Math.cos(a);
+    foot.a = a; foot.x = ball - 8 * Math.cos(a) + 5 * Math.sin(a); foot.y = 8 * Math.sin(a) + 5 * Math.cos(a);
   };
   if (p < s) { planted(p / s); return; }
   const u = (p - s) / (1 - s), lift = 0.3 + 0.7 * r, wide = d / SPAN;
@@ -164,7 +164,7 @@ function walker(q: Pose, j: Joints, s: FigureState, t: number): void {
     case 'land': {
       const k = 1 - smooth(q.k ?? 0);
       j.hy = b.hip - 17 * k; j.hx = -3 * k; j.lean = 0.12 + 0.55 * k; j.nod = -0.35 * k;
-      feet(9, 5, 0, -9, 5 + 2 * k, 0.45 * k); arms(0.35 - 1.1 * k, 0.4 + 0.3 * k, -0.3 - 0.8 * k, 0.4);
+      feet(9, 5, 0, -9, 5 + 4 * k, 0.45 * k); if (big) arms(0.35 + 0.75 * k, 0.3 + 0.25 * k, -0.2 - 0.9 * k, 0.3); else arms(0.35 - 1.1 * k, 0.4 + 0.3 * k, -0.3 - 0.8 * k, 0.4);
       j.sway = 0.3; j.rise = 0.7 * k;
       return;
     }
@@ -195,7 +195,7 @@ function walker(q: Pose, j: Joints, s: FigureState, t: number): void {
       return;
     case 'crouch':
       j.hx = -5; j.hy = 21 + breath * 0.4; j.lean = 0.5; j.nod = -0.35;
-      feet(7, 5, 0, -8, 7.5, 0.55); if (big) arms(0.55, 0.45, -0.1, 0.1); else arms(0.5, 1.1, 0.2, 0.9); j.sway = 0.3; j.rise = 0.5;
+      feet(7, 5, 0, -8, 9, 0.5); if (big) arms(0.55, 0.45, -0.1, 0.1); else arms(0.5, 1.1, 0.2, 0.9); j.sway = 0.3; j.rise = 0.5;
       return;
     case 'victory': {
       const pump = Math.sin(t * 5);
@@ -207,15 +207,15 @@ function walker(q: Pose, j: Joints, s: FigureState, t: number): void {
     }
     case 'defeat':
       j.nod = 0.5 + breath * 0.04; j.sway = 0.15;
-      if (big) { j.hx = -4; j.hy = 17; j.lean = 0.42 + breath * 0.02; feet(14, 5, 0, -13, 4.5, 1.45); arms(0.3, 0.3, 0.45, 0.6); } else { j.hx = -3; j.hy = 22; j.lean = 0.3 + breath * 0.02; feet(11, 5, 0, -17, 4.5, 1.45); arms(0.75, 0.35, 0.1, 0.35); j.blade = 0.8; j.bladeA = -0.95; }
+      if (big) { j.hx = -4; j.hy = 21.5; j.lean = 0.42 + breath * 0.02; feet(12, 5, 0, -19, 9, 1.2); arms(0.7, 0.45, 0.45, 0.6); } else { j.hx = -3; j.hy = 22; j.lean = 0.3 + breath * 0.02; feet(11, 5, 0, -19, 10, 1.2); arms(0.75, 0.35, 0.1, 0.35); j.blade = 0.8; j.bladeA = -0.95; }
       return;
     default: {
       // Standing: slow breath, weight drifting from one hip to the other.
       const w = Math.sin(t * 0.7);
       j.hx = w * 1.2 - 0.5; j.hy = b.hip - 0.7 + breath * 0.45; j.lean = 0.02 + breath * 0.012 + w * 0.015; j.nod = 0.02 - breath * 0.02;
-      if (big) { feet(5, 5, 0, -5, 5, 0); arms(0.2 + breath * 0.03, 0.12, -0.12 - breath * 0.02, 0.18); } else {
+      if (big) { feet(4, 5, 0, -4.5, 5, 0); arms(0.2 + breath * 0.03, 0.12, -0.12 - breath * 0.02, 0.18); } else {
         feet(8.5, 5, 0, -9, 5, 0); arms(-0.02 + breath * 0.03, 0.3, -0.15, 0.35);
-        if (s === 'menuIdle') { j.blade = 1; j.bladeA = 0.45; }
+        if (s === 'menuIdle') { feet(12, 5, 0, -11, 5, 0); j.blade = 1; j.bladeA = 0.45; }
       }
       j.sway = 0.12 + Math.sin(t * 1.3) * 0.05;
     }
@@ -252,7 +252,7 @@ function zip(q: Pose, j: Joints, s: FigureState, t: number): void {
   const r = clamp(Math.abs(q.vx) / 170), bob = Math.sin(t * 3.1) * 1.1, sq = Math.sin(t * 2.3);
   let crouch = 0, tilt = 0, nx = 11.5, fx = -12;
   j.by = 9.5 + bob; j.lean = 0.27 + sq * 0.015; j.nod = -0.12;
-  j.nu = 0.42 + sq * 0.05; j.ne = 0.62; j.fu = -1.22 - sq * 0.05; j.fe = -0.42;
+  j.nu = 0.42 + sq * 0.05; j.ne = 0.62; j.fu = -1.1 - sq * 0.05; j.fe = -0.42;
   j.sway = 0.2;
   switch (s) {
     case 'run': case 'menuRun': {

@@ -127,7 +127,7 @@ function vex(q: Pose, j: Joints): void {
   frame(S.nx, S.ny, j.lean + j.nod); scarf(q, j);
   // Coat skirt: a short front hem and one long tail that swings.
   frame(j.hx, j.hy, j.lean * 0.6);
-  const a = 0.3 + 0.85 * j.sway + 0.9 * Math.max(0, j.rise), l = 23, s = Math.sin(a), c = Math.cos(a);
+  const a = 0.3 + 0.85 * j.sway + 0.9 * Math.max(0, j.rise), l = 15 + 8 * Math.min(1, Math.abs(j.sway) + Math.max(0, j.rise)), s = Math.sin(a), c = Math.cos(a);
   put(-5.5, 5); put(4.5, 3); put(4.2, -7); put(-0.5 - 1.5 * j.sway, -11.5); put(-6 - s * 8, -5 - c * 8);
   put(-4.5 - s * l + c, 1 - c * l - s); put(-4.5 - s * l - c, 1 - c * l + s);
   spr.fill(0x28304c);
@@ -174,10 +174,10 @@ const B_LAMP = [0.4, 16.5, 0.4, 23.5, 3.8, 23.5, 3.8, 16.5];
 function brick(j: Joints): void {
   const b = BUILD.brick;
   bone(S.shx + 5, S.shy, S.fex + 4, S.fey, S.fhx + 4, S.fhy, 8.6, 7.6, 6.4, 0x9c4c20); hand(S.fhx + 4, S.fhy, 3.9, 0x9a6346);
-  leg(b, j.hx + 0.5, j.hy, j.fx, j.fy, 11.5, 8.8, 6.6, 0x302f2e); shoe(BOOT, j.fa, 0x1c1818);
+  leg(b, j.hx + 0.5, j.hy, j.fx, j.fy, 12.6, 10, 7.6, 0x302f2e); shoe(BOOT, j.fa, 0x1c1818);
   frame(j.hx, j.hy, j.lean);
   shape(B_VEST, 0x282e38, 0x3b434f, 9); shape(B_FRONT, 0xb85f26, 0xd87830, 2);
-  leg(b, j.hx, j.hy, j.nx, j.ny, 12.4, 9.2, 7, 0x302f2e, 0x4a4a44); shoe(BOOT, j.na, 0x1c1818);
+  leg(b, j.hx, j.hy, j.nx, j.ny, 13.2, 10.4, 8, 0x302f2e, 0x4a4a44); shoe(BOOT, j.na, 0x1c1818);
   frame(j.hx, j.hy, j.lean); shape(B_BACK, 0x9c4c20);
   frame(S.nx, S.ny, j.lean + j.nod);
   shape(B_NECK, 0x7a4c32); shape(B_FACE, 0x7a4c32, 0xb47448, 5); shape(B_BEARD, 0x5c3420); shape(B_CAP, 0x3b434f, 0x545a5c, 5.5); shape(B_VISOR, 0xffe048);
@@ -185,7 +185,7 @@ function brick(j: Joints): void {
   // Machine arm: orange sleeve, steel forearm, gauntlet with its lamp.
   const f = j.nu + j.ne, s = Math.sin(f), c = Math.cos(f);
   const mx = S.ex + s * 14, my = S.ey - c * 14;
-  bone(S.shx, S.shy + 2, S.ex, S.ey, S.ex + s * 3, S.ey - c * 3, 13, 11, 9, 0x9c4c20, 0xd87830);
+  bone(S.shx, S.shy + 2, S.ex, S.ey, S.ex + s * 3, S.ey - c * 3, 12, 10.6, 9, 0x9c4c20, 0xd87830);
   bone(S.ex - s * 3, S.ey + c * 3, S.ex + s * 5, S.ey - c * 5, mx, my, 9.6, 10.4, 9, 0x525c6c, 0x818a99);
   down(S.ex, S.ey, f);
   shape(B_GAUNT, 0x6b6f7a, 0xb4b3bb, 6); shape(B_LAMP, 0xff9939);
@@ -339,7 +339,7 @@ export function carryPoint(q: Pose, x: number, y: number, n = 0, half = 8): { x:
   const j = jointsOf(q);
   aim(q, j, q.live ? q.live.turn : q.facing, x, y); skeleton(q.char, j);
   const two = q.char !== 'brick' && q.carrying > 1, hx = two ? (S.hx + S.fhx) / 2 : S.hx, hy = (two ? Math.max(S.hy, S.fhy) : S.hy) + (q.char === 'brick' ? 1 : 0);
-  const l = Math.hypot(bx, by) || 1, up = half * 0.8 + n * half * 1.15;
+  const l = Math.hypot(bx, by) || 1, up = half * 0.8 + n * half * 1.5;
   return { x: SX(hx, hy) + (bx / l) * up, y: SY(hx, hy) + (by / l) * up };
 }
 /** Where the scarf is tied on, and its band length, in world pixels: the animator's anchor. */
