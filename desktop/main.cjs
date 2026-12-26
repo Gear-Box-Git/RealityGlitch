@@ -48,19 +48,22 @@ function open() {
   win.on('focus', () => { awake ??= powerSaveBlocker.start('prevent-display-sleep'); });
   win.on('blur', () => { if (awake !== null) powerSaveBlocker.stop(awake); awake = null; });
   void win.loadFile(page, check ? { search: 'play=1&level=yard&chars=vex&bots=3&seed=1' } : undefined);
-  if (check) selfCheck(wc);
+  if (check) void selfCheck(wc);
 }
 
-/** `--self-check=<picture.png>`: play for ten seconds, save a picture, and exit 0 only if a match is running. Used by CI. */
-function selfCheck(wc) {
-  setTimeout(async () => {
-    let ok = false;
+/** `--self-check=<picture.png>`: wait for a match to be under way, save a picture and exit 0; exit 1 after a minute. Used by CI. */
+async function selfCheck(wc) {
+  const notes = [];
+  for (let n = 0; n < 60; n++) {
+    await new Promise((r) => setTimeout(r, 1000));
     try {
-      ok = await wc.executeJavaScript("window.__game.screen === 'match' && window.__game.world.time > 2");
-      fs.writeFileSync(check, (await wc.capturePage()).toPNG());
-    } catch (e) { console.error(e); }
-    app.exit(ok ? 0 : 1);
-  }, 10000);
+      const at = await wc.executeJavaScript('window.__game ? [window.__game.screen, window.__game.world?.time ?? -1] : null');
+      notes.push(JSON.stringify(at));
+      if (at?.[0] === 'match' && at[1] > 4) { fs.writeFileSync(check, (await wc.capturePage()).toPNG()); app.exit(0); return; }
+    } catch (e) { notes.push(String(e)); }
+  }
+  fs.writeFileSync(`${check}.txt`, notes.join('\n'));
+  app.exit(1);
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();

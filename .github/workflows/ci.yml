@@ -53,7 +53,7 @@ jobs:
             $shot = "$pwd/release/check-$($g.n).png"
             $p = Start-Process $g.f -ArgumentList "`"--self-check=$shot`"" -PassThru
             if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "$($g.n) did not finish" }
-            if ($p.ExitCode -ne 0 -or -not (Test-Path $shot)) { throw "$($g.n) failed with exit code $($p.ExitCode)" }
+            if ($p.ExitCode -ne 0 -or -not (Test-Path $shot)) { Get-Content "$shot.txt" -ErrorAction SilentlyContinue; throw "$($g.n) failed with exit code $($p.ExitCode)" }
             "$($g.n) ok, picture $((Get-Item $shot).Length) bytes"
           }
       - uses: actions/upload-artifact@v4
