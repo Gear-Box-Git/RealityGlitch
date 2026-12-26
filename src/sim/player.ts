@@ -1,18 +1,20 @@
 import { WORLD_H, WORLD_W, type Input, type Player } from './types.ts';
 import type { World } from './world.ts';
-import { BODY_H, BODY_W, CHARS, GRAVITY } from './chars.ts';
-import { liquidAt, moveBody, unstick } from './physics.ts';
+import { BODY_H, BODY_W, CHARS } from './chars.ts';
+import { CEILING_ID, easeOffCrates, embedded, liquidAt, moveBody, resize, unstick } from './physics.ts';
+import { gdirAt, gravityAt, gripAt, magnetOn, slideAt, wrap } from './rules.ts';
+import { doubleOf, impact, stomp } from './contact.ts';
 
 const approach = (v: number, to: number, by: number) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
 const PIN_COOLDOWN = 25;
 
 export function killPlayer(w: World, p: Player): void {
   if (p.dead > 0) return;
-  w.events.push({ type: 'fall', x: p.x, y: p.y, p: p.id });
+  w.events.push({ type: 'fall', x: p.x, y: p.y, p: p.id, n: p.carrying });
   p.stats.falls++;
   // Cores lost down a hole return to a spawn point rather than vanishing.
   w.coreTimer += p.carrying;
-  p.carrying = 0;
+  p.carrying = 0; p.stun = 0; p.grounded = false; p.groundId = -1;
   p.dead = 1.6;
 }
 
@@ -21,6 +23,7 @@ function respawn(w: World, p: Player): void {
   const ok = w.level.spawns.filter((s) => w.solids.some((q) => !q.gone && q.kind !== 'liquid' && s.x > q.x + 8 && s.x < q.x + q.w - 8 && Math.abs(q.y - s.y) < 24));
   const s = ok.length ? ok[(p.id + p.stats.falls) % ok.length] : { x: w.save.x, y: w.save.y };
   const ground = w.solids.filter((q) => !q.gone && q.kind !== 'liquid' && s.x > q.x && s.x < q.x + q.w).sort((a, b) => Math.abs(a.y - s.y) - Math.abs(b.y - s.y))[0];
+  Object.assign(p, { scale: 1, w: BODY_W, h: BODY_H, wall: 0, wet: false, jumpBuf: 0, jumpHeld: false, downT: 0 });
   Object.assign(p, { x: s.x, y: (ground ? ground.y : s.y) - BODY_H / 2 - 30, vx: 0, vy: 0, dead: 0, invuln: 1.8, stun: 0, actT: 0, gdir: 1 });
   w.events.push({ type: 'respawn', x: p.x, y: p.y, p: p.id });
 }
@@ -47,7 +50,8 @@ export function stepPlayer(w: World, p: Player, raw: Input, dt: number): void {
     return;
   }
   const c = CHARS[p.char];
-  const inp = p.stun > 0 ? { ...raw, x: 0, y: 0, jump: false, act: false, pin: false } : raw;
+  const mirrored = w.glitchAt('mirror', p.x, p.y);
+  const inp = p.stun > 0 ? { ...raw, x: 0, y: 0, jump: false, act: false, pin: false } : mirrored ? { ...raw, x: -raw.x } : raw;
   p.input = inp;
   const pressed = { jump: inp.jump && !p.prev.jump, act: inp.act && !p.prev.act, pin: inp.pin && !p.prev.pin };
   p.prev = { ...inp };
@@ -56,15 +60,13 @@ export function stepPlayer(w: World, p: Player, raw: Input, dt: number): void {
   // --- size
   const want = w.glitchAt('scale', p.x, p.y) ? p.scaleTo : 1;
   if (p.scale !== want) {
-    const feet = p.y + (p.gdir * p.h) / 2;
-    p.scale = approach(p.scale, want, dt * 2.4);
-    p.w = BODY_W * p.scale; p.h = BODY_H * p.scale;
-    p.y = feet - (p.gdir * p.h) / 2;
+    const next = approach(p.scale, want, dt * 2.4);
+    if (resize(w, p, BODY_W * next, BODY_H * next, p.gdir)) p.scale = next;
   }
   const size = Math.sqrt(p.scale);
 
   // --- gravity
-  const gdir: 1 | -1 = w.glitchAt('gravity', p.x, p.y) ? -1 : 1;
+  const gdir = gdirAt(w, p.x, p.y);
   if (gdir !== p.gdir) { p.gdir = gdir; p.grounded = false; p.coyote = 0; }
 
   // --- liquid
@@ -74,27 +76,45 @@ export function stepPlayer(w: World, p: Player, raw: Input, dt: number): void {
 
   // --- run
   const load = 1 - 0.07 * p.carrying;
-  const max = c.run * size * load * (p.wet ? 0.45 : 1);
+  const grip = gripAt(w, p.x, p.y), icy = grip < 1;
+  const max = c.run * Math.max(0.85, size) * load * (p.wet ? 0.45 : icy ? 1.15 : 1);
+  // Tilt and magnets move the ground speed you settle at; walking against them is slow, never impossible.
+  const pull = magnetOn(w, p.id);
+  let drift = (slideAt(w, p.x, p.y) * (icy ? 1.5 : 1) + pull.vx) * (p.wet ? 0.5 : 1);
+  p.vy += pull.ay * dt * (p.grounded ? 0 : 1);
   if (p.actT <= 0 || p.char === 'zip') {
     if (Math.abs(inp.x) > 0.2 && p.stun <= 0) {
       p.facing = inp.x > 0 ? 1 : -1;
       const turning = p.vx * inp.x < 0;
-      p.vx = approach(p.vx, inp.x * max, (p.grounded ? c.accel * (turning ? 1.6 : 1) : c.airAccel) * dt);
-    } else p.vx = approach(p.vx, 0, (p.grounded ? c.friction : c.friction * 0.25) * dt);
+      if (drift * inp.x < 0) drift = Math.sign(drift) * Math.min(Math.abs(drift), Math.abs(inp.x) * max * 0.55);
+      p.vx = approach(p.vx, inp.x * max + drift, (p.grounded ? c.accel * (turning ? 1.6 : 1) * (icy ? 0.3 : 1) : c.airAccel) * dt);
+    } else {
+      const slow = (p.grounded ? c.friction * grip : c.friction * 0.25 * (icy ? 0.2 : 1));
+      p.vx = approach(p.vx, drift, (drift ? Math.max(slow, 420) : slow) * dt);
+    }
   }
 
   // --- jump
+  if (p.grounded || p.wet) p.offCeiling = p.grounded && p.gdir < 0 && p.groundId === CEILING_ID;
   if (pressed.jump) p.jumpBuf = 0.12;
   if (p.grounded || p.wet) { p.coyote = 0.09; p.airJumps = c.airJumps; p.floatLeft = 1.5; }
   const canWall = p.char === 'vex' && p.wall !== 0 && !p.grounded;
-  if (p.jumpBuf > 0 && p.stun <= 0) {
+  p.downT = inp.y * p.gdir > 0.6 ? p.downT + dt : 0;
+  const echo = w.glitchAt('echo', p.x, p.y);
+  if (echo && pressed.jump && p.downT > 0) {
+    // Down and jump: leave a step where you stand, without leaving the ground.
+    leaveEcho(w, p); p.jumpBuf = 0;
+  } else if (p.jumpBuf > 0 && p.stun <= 0) {
     let kind: 'jump' | 'airjump' | 'walljump' | null = null;
     if (p.coyote > 0) kind = 'jump';
     else if (canWall) { kind = 'walljump'; p.vx = -p.wall * 210; p.facing = -p.wall as 1 | -1; }
     else if (p.airJumps > 0) { kind = 'airjump'; p.airJumps--; }
     if (kind) {
-      if (w.glitchAt('echo', p.x, p.y)) leaveEcho(w, p);
-      p.vy = -p.gdir * c.jump * Math.sqrt(size) * (kind === 'airjump' ? 0.9 : p.wet ? 0.72 : 1);
+      if (echo) leaveEcho(w, p);
+      p.vy = -p.gdir * c.jump * Math.max(1, Math.sqrt(size)) * (kind === 'airjump' ? 0.9 : p.wet ? 1.17 : 1)
+        * (kind === 'jump' && w.glitchAt('bounce', p.x, p.y) ? 1.22 : 1)
+        // The frame's ceiling is further from the top tier than tiers are from each other.
+        * (p.offCeiling ? 1.32 : 1);
       p.jumpBuf = 0; p.coyote = 0; p.grounded = false; p.jumpHeld = true;
       w.events.push({ type: kind, x: p.x, y: p.y + (p.gdir * p.h) / 2, p: p.id });
     }
@@ -111,7 +131,7 @@ export function stepPlayer(w: World, p: Player, raw: Input, dt: number): void {
 
   // --- fall
   if (!(p.char === 'vex' && p.actT > 0)) {
-    let g = GRAVITY * p.gdir;
+    let g = gravityAt(w, p.x, p.y) * p.gdir;
     const falling = p.vy * p.gdir > 0;
     if (falling) g *= 1.12;
     if (p.char === 'null' && inp.jump && falling && p.floatLeft > 0 && !p.wet) {
@@ -119,9 +139,9 @@ export function stepPlayer(w: World, p: Player, raw: Input, dt: number): void {
       p.vy = approach(p.vy, 34 * p.gdir, 1500 * dt);
       g = 0;
     }
-    if (liq) {
-      // Bob at chest height: sink until most of the body is under, then float.
-      const under = liq.depth - p.h * 0.62;
+    if (liq && p.vy > -90) {
+      // Bob at chest height: sink until most of the body is under, then float. Down swims through thin layers.
+      const under = liq.depth - p.h * (inp.y > 0.6 && liq.s.h < 40 ? 3 : 0.62);
       if (p.gdir > 0) { p.vy = approach(p.vy, Math.max(-60, Math.min(60, -under * 5)), 1400 * dt); g = 0; }
     }
     if (canWall && falling && inp.x * p.wall > 0) p.vy = approach(p.vy, 70 * p.gdir, 2000 * dt);
@@ -130,14 +150,24 @@ export function stepPlayer(w: World, p: Player, raw: Input, dt: number): void {
 
   // --- move
   const was = p.grounded, fell = p.vy * p.gdir;
-  const drop = inp.y * p.gdir > 0.6;
+  // Echoes need down for their own trick, so there it must be held a little longer to drop through.
+  const drop = p.downT > (echo ? 0.3 : 0);
   const r = moveBody(w, p, dt, p.gdir, drop);
-  unstick(w, p, p.gdir);
+  if (unstick(w, p, p.gdir)) w.fx('eject', p.x, p.y, p.id);
+  easeOffCrates(w, p);
   hoverOverLiquid(w, p, r);
   p.grounded = r.hitY === p.gdir;
   p.groundId = p.grounded ? r.groundId : -1;
   p.wall = r.hitX;
   if (p.grounded && !was && fell > 120) w.events.push({ type: 'land', x: p.x, y: p.y + (p.gdir * p.h) / 2, p: p.id, n: fell });
+  if (p.grounded && !was) impact(w, p, fell);
+  if (!p.grounded) stomp(w, p);
+  // Elastic floor: every landing throws you back up unless you hold down.
+  else if (fell > 90 && p.downT <= 0 && w.glitchAt('bounce', p.x, p.y)) {
+    p.vy = -p.gdir * Math.min(430, Math.max(235, fell * 0.86));
+    w.fx('bounce', p.x, p.y + (p.gdir * p.h) / 2, p.id);
+  }
+  if (p.y - p.h / 2 > WORLD_H) wrap(w, p);
   if (p.y - p.h / 2 > WORLD_H + 24 || p.x < -60 || p.x > WORLD_W + 60) { killPlayer(w, p); return; }
 
   // --- push crates
@@ -153,7 +183,9 @@ export function stepPlayer(w: World, p: Player, raw: Input, dt: number): void {
 function hoverOverLiquid(w: World, p: Player, r: { hitY: number; groundId: number }): void {
   if (p.char !== 'zip' || p.gdir < 0) return;
   const l = liquidAt(w, p);
-  if (l && l.depth < p.h && p.vy >= 0) { p.y = l.s.y - p.h / 2; p.vy = 0; r.hitY = 1; r.groundId = l.s.id; }
+  // Knocked right under, the board pushes back up.
+  if (l && l.depth >= p.h) p.vy = Math.min(p.vy, -160);
+  else if (l && p.vy >= 0) { p.y = l.s.y - p.h / 2; p.vy = 0; r.hitY = 1; r.groundId = l.s.id; }
 }
 
 function leaveEcho(w: World, p: Player): void {
@@ -190,7 +222,7 @@ function blink(w: World, p: Player): void {
   const x0 = p.x, y0 = p.y, dist = 84;
   for (let d = dist; d >= 12; d -= 6) {
     const b = { ...p, x: Math.max(p.w, Math.min(WORLD_W - p.w, x0 + p.actX * d)), y: Math.max(p.h / 2, y0 + p.actY * d) };
-    if (b.y > WORLD_H - 10 || unstick(w, { ...b }, p.gdir)) continue;
+    if (b.y > WORLD_H - 10 || embedded(w, b)) continue;
     p.x = b.x; p.y = b.y; break;
   }
   p.vx = p.actX * 120; p.vy = p.actY * 60; p.grounded = false;
@@ -221,7 +253,7 @@ function stepAct(w: World, p: Player, dt: number): void {
     for (const cr of w.crates) {
       if (!(p.actHit & (1 << (8 + (cr.id % 20)))) && Math.abs(cr.x - p.x - hx * p.scale) < rw * p.scale + cr.w / 2 && Math.abs(cr.y - p.y) < 34 * p.scale) {
         p.actHit |= 1 << (8 + (cr.id % 20));
-        cr.vx = p.facing * 420; cr.vy = -p.gdir * 160;
+        cr.vx = p.facing * 420; cr.vy = -p.gdir * 160; cr.thrownBy = p.id;
         w.events.push({ type: 'crate', x: cr.x, y: cr.y });
       }
     }
@@ -233,6 +265,13 @@ function stepAct(w: World, p: Player, dt: number): void {
     if (Math.abs(q.x - p.x - hx * p.scale) < rw * p.scale + q.w / 2 && Math.abs(q.y - p.y - hy * p.scale) < rh * p.scale + q.h / 2) {
       p.actHit |= 1 << q.id;
       hitPlayer(w, p, q, kx * Math.sqrt(p.scale), ky, stun);
+    }
+  }
+  // Any special move bursts a rival's double for a while.
+  for (const q of w.players) {
+    const d = q === p ? null : doubleOf(w, q);
+    if (d && Math.abs(d.x - p.x - hx * p.scale) < rw * p.scale + q.w / 2 && Math.abs(d.y - p.y - hy * p.scale) < rh * p.scale + q.h / 2) {
+      w.doubles[q.id].off = 4; w.fx('pop', d.x, d.y, q.id);
     }
   }
 }
