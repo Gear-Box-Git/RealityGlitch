@@ -15,9 +15,10 @@ const TW = 64, TH = 32, PER_ROW = 7;
 class Thumb {
   private demo: Demo | null = null;
   readonly pix = new Pix(TW, TH);
+  shot = false;
   constructor(readonly level: LevelDef, readonly calm: boolean) {}
   get(): Demo { return (this.demo ??= new Demo(this.level, { chars: [...CHAR_IDS], seconds: 40 }, this.calm)); }
-  shoot(): Pix { const s = this.get().draw(); picture(this.pix, s, 0, 0, s.w, s.h, 0, 0, TW, TH); return s; }
+  shoot(): Pix { this.shot = true; const s = this.get().draw(); picture(this.pix, s, 0, 0, s.w, s.h, 0, 0, TW, TH); return s; }
 }
 
 export class LevelScreen implements Screen {
@@ -52,14 +53,13 @@ export class LevelScreen implements Screen {
     p.rect(0, 0, W, 270, PANEL);
     const sh = this.shown, big = this.thumbs[sh].shoot();
     // One other place a frame until each has its picture, so opening the screen never stalls.
-    if (this.n > 1 && this.n - 2 < LEVELS.length && this.n - 2 !== sh) this.thumbs[this.n - 2].shoot();
+    if (this.n > 1) this.thumbs.find((q) => !q.shot)?.shoot();
     picture(p, big, 0, 0, WORLD_W, WORLD_H, 10, 24, 320, 158);
     const rnd = this.at >= LEVELS.length, l = LEVELS[sh], x = 342;
     text(p, rnd ? 'RANDOM' : l.name, x, 30, CREAM, { scale: textWidth(l.name, 2) > 130 && !rnd ? 1 : 2 });
     text(p, rnd ? 'REALITY DECIDES' : l.caption, x, 52, TEXT_DIM);
     text(p, 'FIVE MINUTES', x, 74, AMBER);
-    let person = 0;
-    this.seats.forEach((s, i) => { p.rect(x, 92 + i * 15, 7, 7, PLAYER[s.char]); text(p, `${s.dev ? `P${++person}` : 'BOT'} ${CHARS[s.char].name}`, x + 13, 92 + i * 15, s.dev ? CREAM : TEXT_DIM); });
+    this.seats.forEach((s, i) => { p.rect(x, 92 + i * 15, 7, 7, PLAYER[s.char]); text(p, `${s.dev ? `P${i + 1}` : 'BOT'} ${CHARS[s.char].name}`, x + 13, 92 + i * 15, s.dev ? CREAM : TEXT_DIM); });
     if (!rnd) text(p, `${this.at + 1} OF ${LEVELS.length}`, x, 174, TEXT_DIM);
     const count = LEVELS.length + 1, x0 = Math.round((W - Math.min(PER_ROW, count) * 66 + 2) / 2), first = Math.max(0, Math.floor(this.at / PER_ROW)) * PER_ROW;
     for (let i = first; i < Math.min(count, first + PER_ROW); i++) {
@@ -76,7 +76,7 @@ export class LevelScreen implements Screen {
   }
   private hoverAt = 0;
 }
-/** As many whole words as fit under a thumbnail. */
-const short = (s: string): string => s.split(' ').reduce((a, b) => (a.length + 1 + b.length <= 10 ? `${a} ${b}` : a)).slice(0, 10);
+/** What fits under a thumbnail. */
+export const short = (s: string): string => (textWidth(s) <= 62 ? s : s.split(' ').reduce((a, b) => (b.length > a.length ? b : a)));
 /** While "random" is chosen the picture flicks through every place. */
 const flick = (n: number) => Math.floor(n / 70) % LEVELS.length;

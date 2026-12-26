@@ -26,7 +26,7 @@ function scene(p: Pix, app: App, xs: number[]): void {
 export class TitleScreen implements Screen {
   readonly name = 'title';
   enter(app: App): void { app.audio.playMusic('title'); }
-  nav(app: App, n: Nav): void { if (n.kind === 'ok' || n.kind === 'pause' || n.jump) { app.audio.ui('ok'); app.push(new MenuScreen()); } }
+  nav(app: App, n: Nav): void { if (n.kind !== 'back') { app.audio.ui('ok'); app.push(new MenuScreen()); } }
   draw(p: Pix, app: App): void {
     scene(p, app, [132, 204, 288, 358]);
     p.rect(0, 0, W, BAR, INK); p.rect(0, H - 30, W, 30, INK);

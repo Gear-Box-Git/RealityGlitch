@@ -22,7 +22,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 export function browserStore(): Store | null {
   try { return globalThis.localStorage ?? null; } catch { return null; }
 }
-const prefersCalm = (): boolean => {
+export const prefersCalm = (): boolean => {
   try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
 };
 

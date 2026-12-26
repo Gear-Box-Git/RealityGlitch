@@ -18,11 +18,10 @@ export class Lineup {
   get allReady(): boolean { return this.humans > 0 && this.playing > 1 && this.seats.every((s) => s.type !== 'human' || s.ready); }
   private free(): CharId { return CHAR_IDS.find((c) => !this.seats.some((s) => s.type !== 'closed' && s.char === c))!; }
 
-  /** Take the first seat without a person in it. Returns the seat, or -1 when full or already in. */
-  join(dev: Device): number {
-    if (this.seatOf(dev) >= 0) return -1;
-    const i = this.seats.findIndex((s) => s.type !== 'human');
-    if (i < 0) return -1;
+  /** Take a seat, or the first without a person in it. Returns the seat, or -1 when full or already in. */
+  join(dev: Device, at = this.seats.findIndex((s) => s.type !== 'human')): number {
+    const i = at;
+    if (this.seatOf(dev) >= 0 || i < 0 || this.seats[i].type === 'human') return -1;
     const s = this.seats[i];
     this.seats[i] = { type: 'human', dev, char: s.type === 'closed' ? this.free() : s.char, ready: false };
     return i;

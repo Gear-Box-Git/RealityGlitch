@@ -30,8 +30,7 @@ export class MatchScreen implements Screen {
   private overT = 0;
   constructor(readonly app: App, readonly setup: MatchSetup) {
     this.world = new World({ level: setup.level, players: setup.seats.map((s) => ({ char: s.char, bot: !s.dev })), seed: setup.seed, seconds: setup.seconds });
-    let n = 0;
-    this.tags = setup.seats.map((s) => (s.dev ? `P${++n}` : 'BOT'));
+    this.tags = setup.seats.map((s, i) => (s.dev ? `P${i + 1}` : 'BOT'));
     this.bots = setup.seats.map((s, i) => new Bot(i, s.skill));
     this.renderer = new Renderer(this.world, { reduceFlashing: app.calm });
     this.camera = new Camera(app.settings.zoom);
@@ -46,8 +45,10 @@ export class MatchScreen implements Screen {
   /** Give a seat to a bot, or to another device. */
   hand(i: number, dev: Device | null): void { this.setup.seats[i].dev = dev; this.world.players[i].bot = !dev; if (!dev) this.tags[i] = 'BOT'; }
 
-  pause(by: string | null = null): void { if (this.app.top === this && !this.world.over) { this.app.audio.ui('back'); this.app.push(new PauseScreen(this, by)); } }
+  pause(by: string | null = null): void { if (this.app.top === this && !this.world.over) { this.app.push(new PauseScreen(this, by)); this.app.audio.ui('back'); } }
   hidden(): void { this.pause(); }
+  /** A match with nobody in it plays on. */
+  blurred(): void { if (this.setup.seats.some((s) => s.dev)) this.pause(); }
   nav(_: App, n: Nav): void {
     // The controller's right button is a game button here, so only Start pauses.
     if (n.kind !== 'pause' && !(n.kind === 'back' && n.dev.kind === 'keys')) return;
@@ -76,6 +77,7 @@ export class MatchScreen implements Screen {
 export class PauseScreen implements Screen {
   readonly name = 'pause';
   readonly overlay = true;
+  readonly freezes = true;
   private list: List;
   constructor(readonly match: MatchScreen, readonly by: string | null) {
     const app = match.app;
@@ -103,6 +105,7 @@ export class PauseScreen implements Screen {
 export class ReconnectScreen implements Screen {
   readonly name = 'reconnect';
   readonly overlay = true;
+  readonly freezes = true;
   constructor(readonly match: MatchScreen) {}
   tick(app: App): void { if (!this.match.lost().length) this.done(app); }
   private done(app: App): void { app.replace(new PauseScreen(this.match, null)); }

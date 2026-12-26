@@ -65,13 +65,13 @@ const RIVALS: Record<CharId, Omit<Page, 'name' | 'tint'>> = {
     words: ['HOLD JUMP TO FLOAT DOWN SLOWLY.', 'BLINK GOES THROUGH WALLS AND RIVALS, AND STEALS A CORE ON THE WAY.'],
     script: {
       chars: ['null', 'brick'], seconds: 4.6,
-      setup(w) { place(w, 0, 262); place(w, 1, 336, 2, -1); w.crates.length = 0; w.cores.length = 0; },
+      setup(w) { place(w, 0, 322); place(w, 1, 396, 2, -1); w.crates.length = 0; w.cores.length = 0; },
       play(_, t, i) { i[0].act = near(t, 0.9); i[0].jump = t > 1.9 && t < 4; i[0].x = t > 0.75 && t < 1 ? 1 : t > 1.9 && t < 3.6 ? -0.6 : 0; },
     },
   },
 };
 const CONTROLS = 0;
-const PAGES: Page[] = [
+export const PAGES: Page[] = [
   { name: 'CONTROLS', tint: AMBER, words: [] }, SAVE, PIN,
   ...(Object.keys(RIVALS) as CharId[]).map((c) => ({ name: CHARS[c].name, tint: PLAYER[c], ...RIVALS[c] })),
   { name: 'GLITCHES', tint: GLITCH_LIGHT, words: [] },

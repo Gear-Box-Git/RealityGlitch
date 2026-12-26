@@ -1,29 +1,58 @@
 // Thin desktop shell: one window showing the same self-contained page as the browser build.
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
+// The game is offline: no updates, no telemetry, and any request that is not the page itself is refused.
+const { app, BrowserWindow, ipcMain, powerSaveBlocker, session } = require('electron');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 
-if (!app.requestSingleInstanceLock()) app.quit();
+const page = path.join(__dirname, '..', 'dist', 'index.html'), pageUrl = pathToFileURL(page).href;
+let win = null;
+const toggle = () => win?.setFullScreen(!win.isFullScreen());
+
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+for (const s of ['disable-background-networking', 'disable-component-update', 'disable-domain-reliability', 'no-pings']) app.commandLine.appendSwitch(s);
 
-let win;
-app.whenReady().then(() => {
+function open() {
+  const ses = session.defaultSession;
+  ses.webRequest.onBeforeRequest((d, done) => done({ cancel: d.url.split(/[?#]/)[0] !== pageUrl }));
+  // Even a request that slipped past would have nowhere to go.
+  void ses.setProxy({ proxyRules: 'http=127.0.0.1:9;https=127.0.0.1:9', proxyBypassRules: '<-loopback>' });
+  const allowed = new Set(['fullscreen', 'keyboardLock']);
+  ses.setPermissionRequestHandler((_, name, done) => done(allowed.has(name)));
+  ses.setPermissionCheckHandler((_, name) => allowed.has(name));
+
   win = new BrowserWindow({
     width: 1280, height: 720, minWidth: 640, minHeight: 360, useContentSize: true,
     backgroundColor: '#000000', title: 'The Reality Glitch', autoHideMenuBar: true, show: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true,
+      webviewTag: false, spellcheck: false, devTools: !app.isPackaged,
+    },
   });
   win.removeMenu();
   win.once('ready-to-show', () => win.show());
-  win.webContents.on('before-input-event', (e, i) => {
-    if (i.type !== 'keyDown') return;
-    if (i.key === 'F11' || (i.alt && i.key === 'Enter')) { win.setFullScreen(!win.isFullScreen()); e.preventDefault(); }
+  const wc = win.webContents;
+  wc.on('before-input-event', (e, i) => {
+    if (i.type !== 'keyDown' || !(i.key === 'F11' || (i.alt && i.key === 'Enter'))) return;
+    e.preventDefault();
+    if (!i.isAutoRepeat) toggle();
   });
-  // The game never navigates; anything else opens in the real browser or not at all.
-  win.webContents.on('will-navigate', (e) => e.preventDefault());
-  win.webContents.setWindowOpenHandler(({ url }) => { if (url.startsWith('https://')) shell.openExternal(url); return { action: 'deny' }; });
-  win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
-});
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-app.on('window-all-closed', () => app.quit());
-ipcMain.on('quit', () => app.quit());
-ipcMain.on('fullscreen', () => win?.setFullScreen(!win.isFullScreen()));
+  for (const on of [true, false]) win.on(on ? 'enter-full-screen' : 'leave-full-screen', () => wc.send('fullscreen-is', on));
+  wc.on('will-navigate', (e) => e.preventDefault());
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.on('closed', () => { win = null; });
+
+  // Controllers do not count as activity, so keep the display awake while the game is in front.
+  let awake = null;
+  win.on('focus', () => { awake ??= powerSaveBlocker.start('prevent-display-sleep'); });
+  win.on('blur', () => { if (awake !== null) powerSaveBlocker.stop(awake); awake = null; });
+  void win.loadFile(page);
+}
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+  app.on('window-all-closed', () => app.quit());
+  ipcMain.on('quit', () => app.quit());
+  ipcMain.on('fullscreen', toggle);
+  void app.whenReady().then(open);
+}

@@ -4,7 +4,7 @@ import { CREAM, TEXT_DIM } from '../../render/palette.ts';
 import { text } from '../../render/font.ts';
 import type { Pix } from '../../render/pix.ts';
 import type { App, Screen } from '../app.ts';
-import { SKILLS, defaultSettings } from '../settings.ts';
+import { SKILLS, defaultSettings, prefersCalm } from '../settings.ts';
 import { AMBER, H, List, PANEL, PANEL_2, W, cap, capWidth, chrome, okBack } from '../widgets.ts';
 
 export class SettingsScreen implements Screen {
@@ -22,7 +22,7 @@ export class SettingsScreen implements Screen {
       ...(this.inMatch ? [] : [{ label: 'BOTS START AS', value: () => s.botSkill.toUpperCase(), gap: 7, step: (d: number) => { s.botSkill = SKILLS[(SKILLS.indexOf(s.botSkill) + d + 3) % 3]; app.changed(); } }]),
       { label: 'FULLSCREEN', value: () => (app.isFullscreen ? 'ON' : 'OFF'), gap: this.inMatch ? 7 : 0, step: () => void app.toggleFullscreen() },
       { label: 'CONTROLS', value: () => 'CHANGE KEYS AND BUTTONS', ok: () => app.push(new ControlsScreen()) },
-      { label: 'RESET SETTINGS', gap: 7, ok: () => { const b = s.bindings; Object.assign(s, defaultSettings(), { bindings: b }); app.changed(); app.say('SETTINGS RESET'); } },
+      { label: 'RESET SETTINGS', gap: 7, ok: () => { const b = s.bindings; Object.assign(s, defaultSettings(prefersCalm()), { bindings: b }); app.changed(); app.say('SETTINGS RESET'); } },
     ]);
     this.list.at = Math.min(at, this.list.rows.length - 1);
   }
@@ -52,7 +52,8 @@ export class ControlsScreen implements Screen {
     this.waiting = true;
     app.hub.capture = ({ key, button }) => {
       const b = app.settings.bindings, a = ACTIONS[this.r];
-      if (key === 'Escape') { this.end(app); return; }
+      // Someone with only a controller must be able to back out of a keyboard cell.
+      if (key === 'Escape' || button === 9 || (this.c !== 3 && button === 1)) { this.end(app); return; }
       if ((this.c === 3) !== (button !== undefined)) return;
       const ok = this.c === 3 ? bindPad(b, a as PadAction, button!) : bindKey(b, this.c, a, key!);
       if (!ok) { this.denied = 'THAT ONE IS TAKEN BY THE SYSTEM. TRY ANOTHER'; app.audio.ui('error'); return; }
@@ -95,7 +96,7 @@ export class ControlsScreen implements Screen {
     const on = this.r === ACTIONS.length;
     if (!this.waiting) { p.rect(X0, 228, 160, 17, on ? CREAM : PANEL_2); text(p, 'RESET ALL CONTROLS', X0 + 80, 233, on ? 0x1a1626 : CREAM, { align: 'c' }); }
     app.hot(X0, 228, 160, 17, () => { if (!this.waiting) this.begin(app); }, () => { if (!this.waiting) this.r = ACTIONS.length; });
-    if (this.waiting) text(p, this.denied || (this.c === 3 && !pad ? 'NO CONTROLLER FOUND. ESC TO CANCEL' : 'PRESS THE NEW ONE, OR ESC TO CANCEL'), W - 14, 233, AMBER, { align: 'r' });
+    if (this.waiting) text(p, this.denied || (this.c === 3 && !pad ? 'NO CONTROLLER FOUND. ESC TO CANCEL' : `PRESS THE NEW ONE, OR ${app.hub.last.kind === 'pad' ? padLabel(9, style) : 'ESC'} TO CANCEL`), W - 14, 233, AMBER, { align: 'r' });
     chrome(p, app, 'CONTROLS', this.waiting ? [] : okBack(app, 'CHANGE', 'BACK'), 'ESC OR START PAUSES A MATCH');
   }
 }

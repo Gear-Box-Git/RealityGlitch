@@ -6,7 +6,7 @@ export type Device = { kind: 'keys'; set: number } | { kind: 'pad'; index: numbe
 export const sameDevice = (a: Device | null, b: Device | null): boolean =>
   !!a && !!b && a.kind === b.kind && (a.kind === 'keys' ? a.set === (b as { set: number }).set : a.index === (b as { index: number }).index);
 
-export type NavKind = 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'act' | 'pin' | 'pause';
+export type NavKind = 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'act' | 'pin' | 'pause' | 'any';
 /** One menu press. `jump` is set when the same press is that device's jump, which is how seats are joined; `esc` when it was the Escape key, which belongs to nobody. */
 export interface Nav { kind: NavKind; dev: Device; jump: boolean; repeat: boolean; esc?: boolean; }
 
@@ -22,7 +22,7 @@ export class InputHub {
   bindings: Bindings = defaultBindings();
   readonly pads: (PadState | null)[] = [null, null, null, null];
   /** Last device touched: prompts show its labels. */
-  last: Device = { kind: 'keys', set: 1 };
+  last: Device = { kind: 'keys', set: 0 };
   /** Set while a rebinding prompt is up: the next raw press goes here instead of anywhere else. */
   capture: ((press: { key?: string; button?: number }) => void) | null = null;
   onActivity: () => void = () => {};
@@ -63,7 +63,7 @@ export class InputHub {
     if (set < 0) {
       // Keys that always work in menus, whatever has been rebound.
       const fixed: Record<string, NavKind> = { Enter: 'ok', NumpadEnter: 'ok', Space: 'ok', Backspace: 'back', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
-      if (fixed[code]) this.push(fixed[code], this.last.kind === 'keys' ? this.last.set : 1, false);
+      this.push(fixed[code] ?? 'any', this.last.kind === 'keys' ? this.last.set : 0, false);
       return;
     }
     const jump = has(set, 'jump'), dir = DIRS.find((d) => has(set, d));
@@ -112,6 +112,7 @@ export class InputHub {
       else if (n === 1 || n === 8) this.nav.push({ kind: 'back', dev, jump: false, repeat: false });
       else if (this.bindings.pad.act.includes(n)) this.nav.push({ kind: 'act', dev, jump: false, repeat: false });
       else if (this.bindings.pad.pin.includes(n)) this.nav.push({ kind: 'pin', dev, jump: false, repeat: false });
+      else if (n < 12) this.nav.push({ kind: 'any', dev, jump: false, repeat: false });
     });
     const v = Math.abs(y) >= Math.abs(x);
     const go = { up: v && y < -0.5, down: v && y > 0.5, left: !v && x < -0.5, right: !v && x > 0.5 };

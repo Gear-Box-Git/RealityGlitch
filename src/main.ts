@@ -27,6 +27,8 @@ addEventListener('pointerdown', (e) => { app.audio.unlock(); if (e.button === 0)
 addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('visibilitychange', () => { if (document.hidden) app.hide(); else { loop.reset(); app.show(); } });
 
+addEventListener('blur', () => app.blur());
+
 let stale = true;
 addEventListener('resize', () => { stale = true; });
 function frame(now: number): void {

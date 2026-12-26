@@ -42,6 +42,8 @@ export function pinIcon(p: Pix, x: number, y: number, c: number, full: number): 
 export class Hud {
   private landed: { def: GlitchDef; t: number } | null = null;
   private failing = 0;
+  /** Where the banner is, and where it is sliding to; null while there is none. */
+  private spot: { y: number; to: number } | null = null;
   /** `tags` are the labels shown over players' heads: P1, P2, BOT. */
   constructor(readonly tags: string[]) {}
   update(events: SimEvent[], dt: number): void {
@@ -63,9 +65,13 @@ export class Hud {
     if (!live) return;
     this.clock(p, w);
     if (w.over) { this.big(p, 'TIME!', 6, CREAM); return; }
-    if (w.countdown > 0) this.big(p, String(Math.ceil(w.countdown)), 8, CREAM);
+    if (w.countdown > 0) {
+      this.big(p, String(Math.ceil(w.countdown)), 8, CREAM);
+      const goal = 'TAKE GLOWING CORES TO THE SAVE POINT', gw = textWidth(goal) + 16;
+      p.rect((W - gw) / 2, 26, gw, 15, INK); text(p, goal, W / 2, 30, CREAM, { align: 'c' });
+    }
     else if (w.time < 0.8) this.big(p, 'GO!', 6, CREAM);
-    this.banner(p, w);
+    this.banner(p, w, view);
   }
 
   private seat(p: Pix, q: Player, x: number, leads: boolean): void {
@@ -101,15 +107,28 @@ export class Hud {
   private big(p: Pix, s: string, k: number, c: number, y = 100 - k * 3): void { text(p, s, W / 2, y, c, { align: 'c', scale: k, shadow: 0x0c0a14 }); }
 
   /** The warning, its 3-2-1 and what to do about it; then the same words once it lands. */
-  private banner(p: Pix, w: World): void {
+  private banner(p: Pix, w: World, v: View): void {
     const warn = w.warning && w.warnT > 0 ? w.warning : null, def = warn ?? this.landed?.def;
     let title: string, hint: string;
     if (def) { title = def.caption; hint = def.hint; }
     else if (this.failing > 0) { title = 'REALITY FAILING'; hint = 'THE GROUND IS BREAKING UP'; }
-    else return;
-    // The final count owns the middle of the screen.
-    const y = w.left <= 10 ? 74 : 26, k = textWidth(title, 2) > 330 ? 1 : 2;
+    else { this.spot = null; return; }
+    const k = textWidth(title, 2) > 330 ? 1 : 2;
     const tw = Math.max(textWidth(title, k), textWidth(hint)), bw = tw + 24 + (warn ? 30 : 0), x = Math.round((W - bw) / 2);
+    // It never sits on a rival: the first clear height wins, and it only moves when someone arrives behind it.
+    const inWay = (y: number) => w.players.filter((q) => {
+      if (q.dead > 0) return false;
+      const [hx, hy] = toHud(v, q.x, q.y), hw = ((q.w / 2 + 6) * W) / v.w, hh = ((q.h / 2 + 8) * W) / v.w;
+      return hx + hw > x && hx - hw < x + bw && hy + hh > y && hy - hh < y + 34;
+    }).length;
+    // The final count owns the top of the screen.
+    const spots = [26, 74, 112, 150].filter((y) => y > 70 || w.left > 10);
+    if (!this.spot || !spots.includes(this.spot.to) || inWay(this.spot.to)) {
+      const to = spots.reduce((a, b) => (inWay(b) < inWay(a) ? b : a));
+      if (this.spot) this.spot.to = to; else this.spot = { y: to, to };
+    }
+    this.spot.y += (this.spot.to - this.spot.y) * 0.3;
+    const y = Math.round(this.spot.y);
     p.rect(x, y, bw, 34, INK); p.rect(x, y, 3, 34, GLITCH);
     const tx = x + 14;
     text(p, title, tx, y + (k === 2 ? 5 : 8), GLITCH_LIGHT, { scale: k });

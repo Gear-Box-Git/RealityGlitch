@@ -22,9 +22,15 @@ export class JoinScreen implements Screen {
     if (!this.line.allReady) { app.audio.ui('error'); return; }
     app.audio.ui('ok');
     const seats: MatchSeat[] = this.line.seats.flatMap((s): MatchSeat[] => (s.type === 'closed' ? [] : s.type === 'bot' ? [{ char: s.char, dev: null, skill: s.skill }] : [{ char: s.char, dev: s.dev, skill: this.line.skill }]));
-    app.push(new LevelScreen(seats));
+    // People first, so P2 is the second score and wears the number 2.
+    app.push(new LevelScreen(seats.sort((a, b) => Number(!a.dev) - Number(!b.dev))));
   }
   private empties(): number[] { return this.line.seats.flatMap((s, i) => (s.type === 'human' ? [] : [i])); }
+  /** A click on a seat nobody has: sit there with the keys used last, or the first set still free. */
+  private sit(app: App, i: number): void {
+    const last = app.hub.last, sets = [last.kind === 'keys' ? last.set : 0, 0, 1, 2], dev = sets.map((set): Device => ({ kind: 'keys', set })).find((d) => this.line.seatOf(d) < 0);
+    app.audio.ui(dev && this.line.join(dev, i) >= 0 ? 'start' : 'error');
+  }
   private toggleReady(app: App, i: number): void {
     const s = this.line.seats[i];
     if (s.type !== 'human') return;
@@ -67,7 +73,7 @@ export class JoinScreen implements Screen {
   }
 
   draw(p: Pix, app: App): void {
-    const L = this.line, all = L.allReady;
+    const L = this.line, all = L.allReady, mouse = app.pointing;
     let num = 0;
     L.seats.forEach((s, i) => {
       const x = i * PW, cx = x + PW / 2, editing = this.editor !== null && this.edit === i;
@@ -85,6 +91,10 @@ export class JoinScreen implements Screen {
         text(p, c.name, cx, FLOOR + 6, PLAYER[s.char], { align: 'c', scale: 2 });
         text(p, live ? c.blurb : c.actName, cx, FLOOR + 24, TEXT_DIM, { align: 'c' });
         if (live) {
+          // The special, with its button, before anyone has to ask.
+          const act = app.hub.label(s.dev, 'act'), ax = Math.round(cx - (capWidth(act) + 4 + textWidth(c.actName)) / 2);
+          text(p, c.actName, ax + cap(p, act, ax, FLOOR + 63) + 4, FLOOR + 65, TEXT_DIM);
+          if (mouse && !all) { cap(p, 'X', x + PW - 18, BAR + 20); app.hot(x + PW - 21, BAR + 17, 17, 17, () => { L.leave(i); app.audio.ui('back'); }); }
           if (!ready) { text(p, '<', x + 8, FLOOR + 9, CREAM); text(p, '>', x + PW - 13, FLOOR + 9, CREAM); }
           app.hot(x, FLOOR + 2, 30, 20, () => { if (!ready) { L.cycle(i, -1); app.audio.ui('move'); } });
           app.hot(x + PW - 30, FLOOR + 2, 30, 20, () => { if (!ready) { L.cycle(i, 1); app.audio.ui('move'); } });
@@ -98,7 +108,9 @@ export class JoinScreen implements Screen {
       const label = s.type === 'bot' ? `${s.skill.toUpperCase()} BOT` : 'NO PLAYER';
       p.rect(x + 8, FLOOR + 40, PW - 16, 19, editing ? CREAM : 0x1c1934); if (editing) p.rect(x + 8, FLOOR + 40, 3, 19, AMBER);
       text(p, label, cx, FLOOR + 46, editing ? 0x1a1626 : TEXT_DIM, { align: 'c' });
-      app.hot(x, BAR, PW, H - BAR * 2, () => { L.cycleEmpty(i); app.audio.ui('move'); });
+      if (mouse && L.humans < 3) text(p, 'CLICK TO JOIN', cx, FLOOR + 65, CREAM, { align: 'c' });
+      app.hot(x, BAR, PW, H - BAR * 2, () => this.sit(app, i));
+      app.hot(x + 8, FLOOR + 40, PW - 16, 19, () => { L.cycleEmpty(i); app.audio.ui('move'); });
     });
     if (all) {
       const d = app.hub.last, k = app.hub.navLabel(d, 'ok');
