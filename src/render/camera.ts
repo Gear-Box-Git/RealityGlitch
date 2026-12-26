@@ -1,31 +1,94 @@
 import { WORLD_H, WORLD_W } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 
-/** Framing: pulls in when the rivals bunch up, and back out to the full stage when they spread. */
-export class Camera {
-  x = WORLD_W / 2; y = WORLD_H / 2; w = WORLD_W;
-  private want = WORLD_W;
-  shake = 0;
-  constructor(public zoom = true) {}
-  update(world: World, dt: number): void {
-    let x0 = world.save.x - 40, x1 = world.save.x + 40, y0 = world.save.y - 80, y1 = world.save.y;
-    for (const p of world.players) if (p.dead <= 0) { x0 = Math.min(x0, p.x - 70); x1 = Math.max(x1, p.x + 70); y0 = Math.min(y0, p.y - 70); y1 = Math.max(y1, p.y + 50); }
-    const need = Math.max(x1 - x0, (y1 - y0) * (WORLD_W / WORLD_H));
-    // Settle on sizes that scale to 1080p in whole pixels; only pull in with room to spare.
-    if (!this.zoom || need > 470) this.want = 640; else if (need < 440 || this.want < 640) this.want = 480;
-    const k = 1 - Math.exp(-dt * 1.8), kp = 1 - Math.exp(-dt * 2.6);
-    this.w += (this.want - this.w) * k;
-    if (Math.abs(this.w - this.want) < 0.6) this.w = this.want;
-    this.x += ((x0 + x1) / 2 - this.x) * kp; this.y += ((y0 + y1) / 2 - this.y) * kp;
-    this.shake = Math.max(0, this.shake - dt * 12);
-    const h = this.h;
-    this.x = Math.max(this.w / 2, Math.min(WORLD_W - this.w / 2, this.x));
-    this.y = Math.max(h / 2, Math.min(WORLD_H - h / 2, this.y));
+const ASPECT = WORLD_W / WORLD_H, CLOSE = 480;
+/** Critically damped follow: no overshoot, no snap. */
+class Spring {
+  v = 0;
+  constructor(public x: number) {}
+  to(target: number, time: number, dt: number): void {
+    const o = 2 / time, k = o * dt, e = 1 / (1 + k + 0.48 * k * k + 0.235 * k * k * k), d = this.x - target, t = (this.v + o * d) * dt;
+    this.v = (this.v - o * t) * e;
+    this.x = target + (d + t) * e;
   }
-  get h(): number { return (this.w * WORLD_H) / WORLD_W; }
-  /** View rectangle in world pixels, with shake. */
+}
+const clamp = (v: number, a: number, b: number) => (a > b ? (a + b) / 2 : Math.max(a, Math.min(b, v)));
+
+/**
+ * Framing. Rests at two sizes that scale to 1080p in whole pixels (640 and 480 wide), pulls in only
+ * after everyone has been comfortably close for a while, and never lets a living player leave the picture.
+ */
+export class Camera {
+  shake = 0;
+  private sx = new Spring(WORLD_W / 2);
+  private sy = new Spring(WORLD_H / 2);
+  private sw = new Spring(WORLD_W);
+  private close = false;
+  private calmFor = 0;
+  private stuns: number[] = [];
+  private flash = 0;
+  private crashed = false;
+  constructor(public zoom = true) {}
+  get x(): number { return this.sx.x; }
+  get y(): number { return this.sy.x; }
+  get w(): number { return this.sw.x; }
+  get h(): number { return this.w / ASPECT; }
+
+  update(world: World, dt: number): void {
+    this.feel(world, dt);
+    const alive = world.players.filter((p) => p.dead <= 0);
+    const box = (m: number, save: boolean) => {
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      const add = (a: number, b: number, c: number, d: number) => { x0 = Math.min(x0, a); x1 = Math.max(x1, b); y0 = Math.min(y0, c); y1 = Math.max(y1, d); };
+      for (const p of alive) add(p.x - p.w / 2 - m, p.x + p.w / 2 + m, p.y - p.h / 2 - m, p.y + p.h / 2 + m * 0.6);
+      if (save || !alive.length) add(world.save.x - 34, world.save.x + 34, world.save.y - 60, world.save.y + 14);
+      x0 = Math.max(0, x0); x1 = Math.min(WORLD_W, x1); y0 = Math.max(0, y0); y1 = Math.min(WORLD_H, y1);
+      return { x0, x1, y0, y1, need: Math.max(x1 - x0, (y1 - y0) * ASPECT) };
+    };
+    const loose = box(54, true), tight = box(12, false);
+    let want: number, tx = (loose.x0 + loose.x1) / 2, ty = (loose.y0 + loose.y1) / 2, time = 1.1;
+    if (world.countdown > 0) {
+      // Opening: a slow push towards the rivals while the count runs.
+      want = Math.max(CLOSE, box(30, true).need); time = 2.4;
+    } else if (world.over) {
+      // Ending: settle a little closer, leaning towards the winner.
+      const win = world.ranking()[0]?.player;
+      want = Math.max(this.close ? 460 : 600, tight.need); time = 1.8;
+      if (win && win.dead <= 0) { tx = (tx + win.x) / 2; ty = (ty + win.y) / 2; }
+    } else {
+      this.calmFor = loose.need < 430 ? this.calmFor + dt : 0;
+      if (this.close ? loose.need > 474 : this.calmFor > 1.4) { this.close = !this.close; this.calmFor = 0; }
+      want = this.close ? CLOSE : WORLD_W;
+      time = this.close ? 1.5 : 0.8;
+    }
+    if (!this.zoom) want = WORLD_W;
+    this.sw.to(want, time, dt);
+    if (Math.abs(this.w - want) < 0.4) { this.sw.x = want; this.sw.v = 0; }
+    this.sx.to(tx, 0.9, dt); this.sy.to(ty, 0.9, dt);
+    // The hard promise: whoever is alive is inside the frame, whatever the springs would like.
+    if (this.zoom && tight.need > this.w) this.sw.x = Math.min(WORLD_W, tight.need);
+    const hw = this.w / 2, hh = this.h / 2;
+    if (alive.length) { this.sx.x = clamp(this.x, tight.x1 - hw, tight.x0 + hw); this.sy.x = clamp(this.y, tight.y1 - hh, tight.y0 + hh); }
+    this.sx.x = clamp(this.x, hw, WORLD_W - hw); this.sy.x = clamp(this.y, hh, WORLD_H - hh);
+  }
+
+  /** Knocks are read from the world itself, so nothing has to be wired. */
+  private feel(w: World, dt: number): void {
+    this.shake = Math.max(0, this.shake - this.shake * 7 * dt - 1.5 * dt);
+    w.players.forEach((p, i) => {
+      if (p.stun > (this.stuns[i] ?? 0) + 0.1) this.shake = Math.max(this.shake, w.players[p.lastHitBy]?.char === 'brick' ? 4 : 2);
+      this.stuns[i] = p.stun;
+    });
+    if (w.save.flash > this.flash + 0.1) this.shake = Math.max(this.shake, 1.2);
+    this.flash = w.save.flash;
+    if (w.crashed && !this.crashed) this.shake = 8;
+    this.crashed = w.crashed;
+  }
+
+  /** View rectangle in world pixels. Shake borrows its room from the frame, so it never shows past the edge. */
   view(t: number, calm: boolean): { x: number; y: number; w: number; h: number } {
-    const s = calm ? 0 : this.shake;
-    return { x: this.x - this.w / 2 + Math.sin(t * 91) * s, y: this.y - this.h / 2 + Math.cos(t * 77) * s, w: this.w, h: this.h };
+    const s = calm ? 0 : this.shake, w = this.w - s * 2, h = w / ASPECT;
+    const dx = Math.sin(t * 71) * s * 0.7 + Math.sin(t * 113) * s * 0.3, dy = (Math.cos(t * 83) * s * 0.7 + Math.sin(t * 127) * s * 0.3) / ASPECT;
+    return { x: this.x - w / 2 + dx, y: this.y - h / 2 + dy, w, h };
   }
 }

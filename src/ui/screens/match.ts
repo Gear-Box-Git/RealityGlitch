@@ -68,7 +68,7 @@ export class MatchScreen implements Screen {
   stage(app: App, live: boolean): StageView {
     if (!live && this.view) return this.view;
     const v = this.camera.view(app.t, app.calm || !app.settings.shake);
-    return (this.view = { pix: this.renderer.draw(), ...v });
+    return (this.view = { pix: this.renderer.draw(v), ...v });
   }
   draw(p: Pix, app: App): void { this.hud.draw(p, this.world, this.view ?? this.camera.view(0, true), app.top === this); }
 }

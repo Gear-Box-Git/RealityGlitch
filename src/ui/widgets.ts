@@ -24,7 +24,7 @@ export function menuPose(char: CharId, t: number, o: Partial<Pose> & { run?: num
   const { run = 0, ...rest } = o;
   return {
     char, facing: 1, spin: 0, scale: 1, vx: 150 * run, vy: 0, grounded: true, wet: false, wall: 0, stride: run ? t * 9.5 : 0,
-    carrying: 0, act: -1, actX: 1, actY: 0, stun: 0, t, ...rest,
+    carrying: 0, act: -1, actX: 1, actY: 0, stun: 0, t, state: run ? 'menuRun' : 'menuIdle', ...rest,
   };
 }
 /** Draw a menu figure by its feet. */
