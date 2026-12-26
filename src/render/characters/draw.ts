@@ -314,16 +314,6 @@ function halos(dst: Pix, q: Pose, ix: number, iy: number, alpha: number, over: b
   }
 }
 
-/** The same figure as one flat colour in broken stripes: an echo left hanging in the air. */
-export function drawEcho(dst: Pix, q: Pose, x: number, y: number, color: Color, alpha = 0.85): void {
-  const j = jointsOf(q), ix = Math.round(x - dst.ox), iy = Math.round(y - dst.oy);
-  aim(q, j, q.facing, MID, MID);
-  spr.clear(); lamp.n = 0; skeleton(q.char, j);
-  if (q.char === 'vex') vex(q, j); else if (q.char === 'brick') brick(j); else if (q.char === 'zip') zip(q, j); else nul(q, j, 'idle');
-  spr.stripes(Math.floor(q.t * 8));
-  spr.stamp(dst, ix - MID, iy - MID, alpha, 0, 1, Infinity, color);
-}
-
 /** World position of a hand's palm. */
 export function handPosition(q: Pose, x: number, y: number, side: 'near' | 'far' = 'near'): { x: number; y: number } {
   const j = jointsOf(q);

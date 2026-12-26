@@ -2,13 +2,23 @@ import { Pix, mix } from '../pix.ts';
 import { GLITCH } from '../palette.ts';
 
 const DARK = 0xb23290, LIGHT = 0xff58e0;
-/** Repaint a figure as magenta scan lines: two rows on, one off, with its own light and shade. */
-export function stripe(s: Pix): Pix {
-  for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
-    const i = y * s.w + x, v = s.data[i];
-    if (v >>> 24 < 128 || y % 3 === 2) { s.data[i] = 0; continue; }
-    const l = ((v & 255) * 0.3 + (v >> 8 & 255) * 0.59 + (v >> 16 & 255) * 0.11) / 255, c = mix(DARK, LIGHT, Math.min(1, Math.round(l * 5) / 4));
-    s.data[i] = (0xff000000 | (c & 255) << 16 | (c & 0xff00) | c >>> 16) >>> 0;
+/** How a glitch copy is drawn. Echoes are striped, living doubles are whole, and a place to snap back to is hollow. */
+export type Ghost = 'striped' | 'whole' | 'hollow';
+/** Repaint a figure in magenta, with its own light and shade. */
+export function ghost(s: Pix, look: Ghost): Pix {
+  const { w, h, data: d } = s, solid = (i: number) => d[i] >>> 24 >= 128;
+  let above = new Uint8Array(w), here = new Uint8Array(w);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) here[x] = solid(y * w + x) ? 1 : 0;
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (!d[i]) continue;
+      const inside = look === 'hollow' && here[x - 1] && here[x + 1] && above[x] && y + 1 < h && solid(i + w);
+      if (!here[x] || inside || (look === 'striped' && y % 3 === 2)) { d[i] = 0; continue; }
+      const v = d[i], l = ((v & 255) * 0.3 + (v >> 8 & 255) * 0.59 + (v >> 16 & 255) * 0.11) / 255, c = look === 'hollow' ? LIGHT : mix(DARK, LIGHT, Math.min(1, Math.round(l * 5) / 4));
+      d[i] = (0xff000000 | (c & 255) << 16 | (c & 0xff00) | c >>> 16) >>> 0;
+    }
+    [above, here] = [here, above];
   }
   return s;
 }

@@ -123,10 +123,6 @@ export class Sprite {
       }
     }
   }
-  /** Knock out rows, and nudge others, for a broken-signal look. */
-  stripes(seed: number): void {
-    for (let y = this.y0; y < this.y1; y++) if (y % 3 === 2 || grain(y, seed) < 0.12) this.data.fill(0, y * this.w + this.x0, y * this.w + this.x1);
-  }
   /**
    * Lay the sprite down with its origin at buffer x,y. `gone` 0..1 dissolves it into sliding
    * blocks. Rows on the far side of `water` (in buffer y) are only hinted at.

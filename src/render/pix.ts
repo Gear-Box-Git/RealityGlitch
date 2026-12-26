@@ -61,7 +61,13 @@ export class Pix {
     const cb = (c & 255) * k, cg = ((c >> 8) & 255) * k, cr = ((c >> 16) & 255) * k;
     for (let i = o + x0; i < o + x1; i++) {
       const p = d[i];
-      if (p >>> 24 === 0) { d[i] = ((k > 255 ? 255 : k) << 24 | (c & 255) << 16 | (c & 0xff00) | c >>> 16) >>> 0; continue; }
+      const under = p >>> 24;
+      if (under < 255) {
+        // On a clear sheet the coats add up, but a halo never becomes solid.
+        const keep = (under * n) >> 8, all = Math.min(255, k + keep) || 1, u = k / (k + keep);
+        d[i] = (all << 24 | Math.round((p >> 16 & 255) * (1 - u) + (c & 255) * u) << 16 | Math.round((p >> 8 & 255) * (1 - u) + (c >> 8 & 255) * u) << 8 | Math.round((p & 255) * (1 - u) + (c >> 16 & 255) * u)) >>> 0;
+        continue;
+      }
       d[i] = (0xff000000 | ((((p >> 16) & 255) * n + cb) >> 8) << 16 | ((((p >> 8) & 255) * n + cg) >> 8) << 8 | (((p & 255) * n + cr) >> 8)) >>> 0;
     }
   }
@@ -149,16 +155,5 @@ export class Pix {
   copyRow(s: Pix, sy: number, sx: number, y: number): void {
     const a = this.l[y], b = Math.min(this.r[y], s.w - sx);
     if (b > a) this.data.set(s.data.subarray(sy * s.w + sx + a, sy * s.w + sx + b), y * this.w + a);
-  }
-  /** One bright edge where the light hits: recolours opaque pixels whose light-side neighbour is empty. */
-  rim(c: Color, dx = 1, dy = 0): void {
-    const { w, h, data: d } = this, v = abgr(c), hits: number[] = [];
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = y * w + x;
-      if (d[i] >>> 24 === 0) continue;
-      const nx = x + dx, ny = y + dy;
-      if (nx < 0 || ny < 0 || nx >= w || ny >= h || d[ny * w + nx] >>> 24 === 0) hits.push(i);
-    }
-    for (const i of hits) d[i] = v;
   }
 }

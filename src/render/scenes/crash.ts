@@ -126,12 +126,11 @@ function rough(x: number, y: number, w: number, depth: number, seed: number, sho
 }
 
 /** One island. `ragged` 0 flattens the underside, which is where people stand when gravity is reversed. */
-export function drawIsland(p: Pix, look: CrashLook, s: Solid, molten: boolean, home: boolean, t: number, ragged: number, reduceFlashing: boolean): void {
+export function drawIsland(p: Pix, look: CrashLook, s: Solid, molten: boolean, home: boolean, t: number, ragged: number): void {
   if (s.y > WORLD_H + 4) return;
   const doomed = s.fallIn < CRACK_SECONDS, crack = doomed ? Math.min(1, 1 - s.fallIn / CRACK_SECONDS) : 0, falling = s.fallIn <= 0;
-  const jolt = doomed && !falling ? (reduceFlashing ? Math.sin(t * 9) * 0.8 : Math.sin(t * 74 + s.id) * (0.8 + crack * 1.6)) : 0;
   const floor = s.kind === 'solid' && s.h > 40 && s.y > 200, base = floor ? 8 : s.h;
-  const depth = base + Math.min(40, s.w * 0.36) * (floor ? 1 : ragged), x = s.x + jolt, y = s.y;
+  const depth = base + Math.min(40, s.w * 0.36) * (floor ? 1 : ragged), x = s.x, y = s.y;
   const sep = falling ? Math.min(12, 3 + (s.y - s.hy) * 0.07) : crack * 2.5, shape = rough(x, y, s.w, depth, s.id * 7.3, Math.min(0.9, base / depth));
   if (!home && !molten && s.y > 60) props(p, look, s, x - (falling ? sep * 0.5 : 0), y);
   const move = (pts: Pt[], d: number): Pt[] => pts.map(([a, b]) => [a + d, b]);
@@ -165,12 +164,45 @@ function props(p: Pix, look: CrashLook, s: Solid, x: number, y: number): void {
   }
 }
 
+const asCrashed = (w: World): World => Object.create(w, { crashed: { value: true } }) as World;
+const looks = new WeakMap<Scene, CrashLook>();
+/** One look per place, worked out from its own crash backdrop even when asked before the crash. */
+function lookOf(scene: Scene, w: World): CrashLook {
+  let l = looks.get(scene);
+  if (!l) looks.set(scene, (l = crashLook(scene, asCrashed(w))));
+  return l;
+}
+/** How far an island about to drop is shaken sideways, in whole pixels. The one place that shakes ground. */
+export function tremble(s: Solid, t: number): number {
+  if (!s.island || s.fallIn <= 0 || s.fallIn >= CRACK_SECONDS) return 0;
+  return Math.round(Math.sin(t * 74 + s.id) * (0.8 + (1 - s.fallIn / CRACK_SECONDS) * 1.6));
+}
+
 /** Wrap a place so that it gives way to the failing world once the crash comes. Before that it is untouched. */
-export function withCrash(scene: Scene, w: World, reduceFlashing: () => boolean): Scene {
+export function withCrash(scene: Scene, w: World, reduceFlashing: () => boolean): Scene & { warm(p: Pix): void } {
   let look: CrashLook | null = null, amount = 0, calm = false, ragged = 1, last = 0;
   // Whole islands are pictures; only cracking, melting or flattening ones are drawn afresh.
   const whole = new Map<string, Pix>();
+  const ground = (p: Pix, s: Solid, kind: Solid['kind'], t: number): void => {
+    // Crates stay crates, and draining water stays water.
+    const keeps = !s.island || (s.kind === 'solid' && s.mat === 'wood' && s.w < 60);
+    if (calm || !look || keeps || amount < 0.25 + rnd(s.id) * 0.6) scene.solid(p, s, kind, w, t);
+    else if (s.y < WORLD_H) {
+      const home = s.id === w.save.solidId, flat = ragged < 0.02, molten = kind === 'liquid';
+      if (molten || s.fallIn < CRACK_SECONDS || !(flat || ragged > 0.98)) { drawIsland(p, look, s, molten, home, t, ragged); return; }
+      const key = `${s.id}${flat}${home}`;
+      let pic = whole.get(key);
+      if (!pic) {
+        pic = new Pix(Math.ceil(s.w) + 16, 44 + Math.ceil(s.h) + 44);
+        pic.ox = s.x - 8; pic.oy = s.y - 44;
+        drawIsland(pic, look, s, false, home, t, flat ? 0 : 1);
+        whole.set(key, pic);
+      }
+      p.blit(pic, s.x - 8, s.y - 44);
+    }
+  };
   return {
+    warm(p) { look = lookOf(scene, w); look.sky(); scene.backdrop(p, asCrashed(w), 0, false); },
     get rim() { return amount > 0.6 ? 0xffc0a8 : scene.rim; },
     backdrop(p, _w, t, isCalm) {
       const wasCalm = calm;
@@ -179,7 +211,7 @@ export function withCrash(scene: Scene, w: World, reduceFlashing: () => boolean)
       amount = Math.min(1, w.crash.age / TAKEOVER);
       ragged += ((w.isActive('gravity') ? 0 : 1) - ragged) * (1 - Math.exp(-Math.max(0, t - last) * 8));
       last = t;
-      look ??= crashLook(scene, w);
+      look ??= lookOf(scene, w);
       // Fully gone, the place still has to know that this is not the calm pass: run it with nothing to draw on.
       if (amount >= 1) p.clipRect(0, 0, 0, 0);
       if (amount < 1 || wasCalm) scene.backdrop(p, w, t, false);
@@ -187,22 +219,10 @@ export function withCrash(scene: Scene, w: World, reduceFlashing: () => boolean)
       drawFailingSky(p, look, t, amount, w.crash.age, reduceFlashing());
     },
     solid(p, s, kind, _w, t) {
-      // Crates stay crates, and draining water stays water.
-      const keeps = !s.island || (s.kind === 'solid' && s.mat === 'wood' && s.w < 60);
-      if (calm || !look || keeps || amount < 0.25 + rnd(s.id) * 0.6) scene.solid(p, s, kind, w, t);
-      else if (s.y < WORLD_H) {
-        const home = s.id === w.save.solidId, flat = ragged < 0.02, molten = kind === 'liquid';
-        if (molten || s.fallIn < CRACK_SECONDS || !(flat || ragged > 0.98)) { drawIsland(p, look, s, molten, home, t, ragged, reduceFlashing()); return; }
-        const key = `${s.id}${flat}${home}`;
-        let pic = whole.get(key);
-        if (!pic) {
-          pic = new Pix(Math.ceil(s.w) + 16, 44 + Math.ceil(s.h) + 44);
-          pic.ox = s.x - 8; pic.oy = s.y - 44;
-          drawIsland(pic, look, s, false, home, t, flat ? 0 : 1, true);
-          whole.set(key, pic);
-        }
-        p.blit(pic, s.x - 8, s.y - 44);
-      }
+      const j = calm || reduceFlashing() ? 0 : tremble(s, t);
+      p.ox -= j;
+      ground(p, s, kind, t);
+      p.ox += j;
     },
   };
 }

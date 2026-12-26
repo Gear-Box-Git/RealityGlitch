@@ -150,7 +150,8 @@ export const rooftop: Scene = {
     const home = inhabited(s, w);
     stamp(p, layers, `${m}${s.island ? 'i' : ''}${home ? 'h' : ''}`, s, (b, x, y) => paintSolid(b, s, x, y, m, home));
     if (s.hy < 60 && !w.over) {
-      const k = Math.abs(Math.sin(t * 23)) * 6 + 5;
+      // Blades too fast to see: a steady blur, never a flicker.
+      const k = 10;
       for (const x of [s.x + 6, s.x + s.w - 6]) { p.rect(x, s.y - 3, 1, 5, c.dark); p.rect(x - k, s.y - 4, k * 2, 1, c.far.b); }
     }
   },

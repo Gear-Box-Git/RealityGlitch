@@ -5,7 +5,7 @@ import { CREAM, PLAYER } from '../palette.ts';
 import { Pix, mix, type Color } from '../pix.ts';
 import { text } from '../font.ts';
 import { Particles } from './particles.ts';
-import { stripe } from './echo.ts';
+import { ghost } from './echo.ts';
 import { dustColour } from './props.ts';
 
 type Shape =
@@ -58,7 +58,7 @@ export class Feedback {
     switch (id) {
       case 'swapbody': case 'rewind': {
         const q = who === undefined ? undefined : this.w.players[who];
-        if (q) this.shapes.push({ k: 'ghost', x, y, age: 0, ttl: 0.4, pix: stripe(this.snap(q.id, x, y)), drift: 0 });
+        if (q) this.shapes.push({ k: 'ghost', x, y, age: 0, ttl: 0.4, pix: ghost(this.snap(q.id, x, y), 'striped'), drift: 0 });
         this.spray(12, x, y, UP, Math.PI, 110, M, { drag: 4 });
         if (q) this.shapes.push({ k: 'ring', x: q.x, y: q.y, age: 0, ttl: 0.3, r: 34, c: M[1] });
         break;
