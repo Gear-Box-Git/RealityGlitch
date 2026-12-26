@@ -2,11 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="<!--CSP-->">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>The Reality Glitch</title>
 <style>
-html,body{margin:0;height:100%;background:#000;overflow:hidden}
-canvas{display:block;position:absolute;inset:0;margin:auto;image-rendering:pixelated;outline:none}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;user-select:none}
+canvas{display:block;position:absolute;image-rendering:pixelated;outline:none}
 </style>
 </head>
 <body>

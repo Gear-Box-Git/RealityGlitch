@@ -5,6 +5,7 @@ TypeScript, no runtime dependencies, one self-contained HTML file, wrapped in El
 
 ## Rules of the game
 - 5:00 matches. Grab glowing cores, bank them at the Save Point. Most cores banked wins.
+- A new core comes every 5 s (3.5 s in the last minute) while fewer than five are about or in hand. A match banks about 60.
 - First glitch lands at 20 s, then one every 20 s with a 3 s warning. Up to 1 at once in the first third, 2 until 60%, then 3. The oldest leaves when the stack is full.
 - In the last 60 s the level breaks into islands and some fall ("REALITY FAILING").
 - Each player has a Pin: a bubble where no glitch applies, for 5 s. It recharges in 25 s.

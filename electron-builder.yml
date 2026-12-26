@@ -1,0 +1,15 @@
+appId: io.github.gearboxgit.realityglitch
+productName: The Reality Glitch
+directories: { output: release, buildResources: desktop }
+files: [dist/index.html, desktop/*.cjs, package.json]
+electronLanguages: [en-US]
+# Electron adds its own licence and Chromium's beside this one.
+extraFiles: [{ from: LICENSE, to: LICENSE.txt }]
+compression: normal
+win:
+  target: [portable, zip]
+  icon: desktop/icon.ico
+portable:
+  artifactName: TheRealityGlitch-${version}.exe
+
+artifactName: TheRealityGlitch-${version}-windows.${ext}
