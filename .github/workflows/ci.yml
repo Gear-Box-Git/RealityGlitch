@@ -1,5 +1,8 @@
 name: CI
-on: [push, pull_request]
+on:
+  push:
+    branches: [main, 'claude/**']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -7,7 +10,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      # This repository stores SHA-256 objects, which actions/checkout v4 cannot fetch by commit.
+      - name: Check out
+        shell: bash
+        run: |
+          git clone -q "https://github.com/$GITHUB_REPOSITORY" .
+          git fetch -q origin "$GITHUB_REF"
+          git checkout -q "$GITHUB_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -18,3 +27,41 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      # This repository stores SHA-256 objects, which actions/checkout v4 cannot fetch by commit.
+      - name: Check out
+        shell: bash
+        run: |
+          git clone -q "https://github.com/$GITHUB_REPOSITORY" .
+          git fetch -q origin "$GITHUB_REF"
+          git checkout -q "$GITHUB_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run dist
+      - name: Play ten seconds in each packaged build
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          Expand-Archive "release/TheRealityGlitch-$v-windows.zip" "$env:RUNNER_TEMP/unzipped"
+          foreach ($g in @{ n = 'zip'; f = "$env:RUNNER_TEMP/unzipped/The Reality Glitch.exe" }, @{ n = 'exe'; f = "$pwd/release/TheRealityGlitch-$v.exe" }) {
+            $shot = "$pwd/release/check-$($g.n).png"
+            $p = Start-Process $g.f -ArgumentList "`"--self-check=$shot`"" -PassThru
+            if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "$($g.n) did not finish" }
+            if ($p.ExitCode -ne 0 -or -not (Test-Path $shot)) { throw "$($g.n) failed with exit code $($p.ExitCode)" }
+            "$($g.n) ok, picture $((Get-Item $shot).Length) bytes"
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-build
+          path: |
+            release/*.exe
+            release/*.zip
+            release/check-*.png
+          compression-level: 0

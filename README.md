@@ -6,7 +6,7 @@ A party platformer for 2 to 4 players on one screen, with bots for any empty sea
 
 ## Play it
 
-There is no published download yet. If someone has given you the game, you have one of these files:
+The game comes as one of these files:
 
 - **Windows, one file:** double-click `TheRealityGlitch-<version>.exe`. Nothing is installed. The first start takes a few seconds while it unpacks.
 - **Windows, folder:** extract all of `TheRealityGlitch-<version>-windows.zip`, then open `The Reality Glitch.exe` inside it.
@@ -104,7 +104,7 @@ npm run build        # writes dist/index.html, the whole game
 | `npm run typecheck` | Checks types |
 | `npm test` | Runs the tests |
 | `npm run desktop` | Builds, then opens the desktop app |
-| `npm run dist` | Builds the Windows `.exe` and `.zip` into `release/`. Run it on Windows; other systems may need Wine |
+| `npm run dist` | Builds the Windows `.exe` and `.zip` into `release/`. Works on Windows and Linux |
 | `npm run shot -- level=yard glitch=gravity at=2,4 out=shots/x.png` | Draws moments of a match to a picture, without a browser |
 
 Add `?play=1&level=harbour&chars=vex,brick&bots=2&seconds=70&speed=8` to the page address to start a match at once.

@@ -1,10 +1,12 @@
 // Thin desktop shell: one window showing the same self-contained page as the browser build.
 // The game is offline: no updates, no telemetry, and any request that is not the page itself is refused.
 const { app, BrowserWindow, ipcMain, powerSaveBlocker, session } = require('electron');
+const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 const page = path.join(__dirname, '..', 'dist', 'index.html'), pageUrl = pathToFileURL(page).href;
+const check = process.argv.find((a) => a.startsWith('--self-check='))?.slice(13);
 let win = null;
 const toggle = () => win?.setFullScreen(!win.isFullScreen());
 
@@ -45,7 +47,20 @@ function open() {
   let awake = null;
   win.on('focus', () => { awake ??= powerSaveBlocker.start('prevent-display-sleep'); });
   win.on('blur', () => { if (awake !== null) powerSaveBlocker.stop(awake); awake = null; });
-  void win.loadFile(page);
+  void win.loadFile(page, check ? { search: 'play=1&level=yard&chars=vex&bots=3&seed=1' } : undefined);
+  if (check) selfCheck(wc);
+}
+
+/** `--self-check=<picture.png>`: play for ten seconds, save a picture, and exit 0 only if a match is running. Used by CI. */
+function selfCheck(wc) {
+  setTimeout(async () => {
+    let ok = false;
+    try {
+      ok = await wc.executeJavaScript("window.__game.screen === 'match' && window.__game.world.time > 2");
+      fs.writeFileSync(check, (await wc.capturePage()).toPNG());
+    } catch (e) { console.error(e); }
+    app.exit(ok ? 0 : 1);
+  }, 10000);
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
