@@ -70,7 +70,7 @@ export function impact(w: World, p: Player, speed: number): void {
     q.vy = (-q.gdir * up) / m; q.vx += (Math.sign(q.x - p.x || 1) * 170) / m;
     q.grounded = false; q.coyote = 0; q.jumpHeld = false;
     // Only a fall from high up shakes a core loose.
-    if (speed > 430) w.dropCores(q, 1);
+    if (speed > 430 && q.invuln <= 0) w.dropCores(q, 1);
   }
   for (const c of [...w.crates, ...w.cores]) {
     if (c.grounded && Math.abs(c.x - p.x) < reach && Math.abs(c.y - feet(p)) < 24 && w.glitchAt('impact', c.x, c.y)) c.vy = -p.gdir * up * 0.7;

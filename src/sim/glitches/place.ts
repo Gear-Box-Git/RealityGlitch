@@ -58,7 +58,8 @@ export const PLACE: GlitchDef[] = [
       for (const s of w.solids) {
         if (s.missing > 0) {
           s.missing -= dt;
-          if (s.missing <= 0) { s.missing = 0; w.fx('loaded', s.x + s.w / 2, s.y); }
+          // The Save Point may have had to move here.
+          if (s.missing <= 0 || s.id === w.save.solidId) { s.missing = 0; w.fx('loaded', s.x + s.w / 2, s.y); }
         } else if (s.missIn !== Infinity) {
           s.missIn -= dt;
           if (s.id === w.save.solidId) s.missIn = Infinity;

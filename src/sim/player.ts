@@ -1,4 +1,4 @@
-import { WORLD_H, WORLD_W, type Input, type Player } from './types.ts';
+import { WORLD_H, WORLD_W, type Input, type Player, type Vec } from './types.ts';
 import type { World } from './world.ts';
 import { BODY_H, BODY_W, CHARS } from './chars.ts';
 import { CEILING_ID, easeOffCrates, embedded, liquidAt, moveBody, resize, unstick } from './physics.ts';
@@ -7,22 +7,25 @@ import { doubleOf, impact, stomp } from './contact.ts';
 
 const approach = (v: number, to: number, by: number) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
 const PIN_COOLDOWN = 25;
+/** Seconds after a stun in which nobody can stun you again: time to get clear. */
+const MERCY = 0.8;
 
 export function killPlayer(w: World, p: Player): void {
   if (p.dead > 0) return;
   w.events.push({ type: 'fall', x: p.x, y: p.y, p: p.id, n: p.carrying });
   p.stats.falls++;
-  // Cores lost down a hole return to a spawn point rather than vanishing.
+  // Cores lost down a hole bring the next one forward.
   w.coreTimer += p.carrying;
   p.carrying = 0; p.stun = 0; p.grounded = false; p.groundId = -1;
   p.dead = 1.6;
 }
 
 function respawn(w: World, p: Player): void {
-  // Prefer the spawn point whose ground still exists, furthest from trouble.
-  const ok = w.level.spawns.filter((s) => w.solids.some((q) => !q.gone && q.kind !== 'liquid' && s.x > q.x + 8 && s.x < q.x + q.w - 8 && Math.abs(q.y - s.y) < 24));
+  // Only over ground that is there and staying; failing that, by the Save Point, which always has some.
+  const under = (s: Vec) => w.solids.find((q) => !q.gone && q.kind !== 'liquid' && q.fallIn === Infinity && q.missing <= 0 && q.missIn === Infinity && s.x > q.x + 8 && s.x < q.x + q.w - 8 && Math.abs(q.y - s.y) < 24);
+  const ok = w.level.spawns.filter(under);
   const s = ok.length ? ok[(p.id + p.stats.falls) % ok.length] : { x: w.save.x, y: w.save.y };
-  const ground = w.solids.filter((q) => !q.gone && q.kind !== 'liquid' && s.x > q.x && s.x < q.x + q.w).sort((a, b) => Math.abs(a.y - s.y) - Math.abs(b.y - s.y))[0];
+  const ground = under(s);
   Object.assign(p, { scale: 1, w: BODY_W, h: BODY_H, wall: 0, wet: false, jumpBuf: 0, jumpHeld: false, downT: 0 });
   Object.assign(p, { x: s.x, y: (ground ? ground.y : s.y) - BODY_H / 2 - 30, vx: 0, vy: 0, dead: 0, invuln: 1.8, stun: 0, actT: 0, gdir: 1 });
   w.events.push({ type: 'respawn', x: p.x, y: p.y, p: p.id });
@@ -34,7 +37,7 @@ export function hitPlayer(w: World, by: Player | null, p: Player, kx: number, ky
   const m = CHARS[p.char].mass * Math.sqrt(p.scale);
   p.vx = kx / m; p.vy = ky / Math.sqrt(m);
   p.stun = stun / Math.sqrt(m);
-  p.invuln = p.stun + 0.5;
+  p.invuln = p.stun + MERCY;
   p.actT = 0; p.grounded = false;
   if (p.carrying) w.dropCores(p, 1);
   if (by) { by.stats.hits++; p.lastHitBy = by.id; }

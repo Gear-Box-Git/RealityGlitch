@@ -283,7 +283,7 @@ export class Bot {
       while (e && e.a !== here && this.leg < this.route.length) e = this.route[++this.leg];
       if (!e && this.goal?.spot.l !== here) { this.route = []; this.decideAt = w.tick; i.x = 0; return; }
     }
-    if (e) this.approach(w, p, i, e, feet);
+    if (e) this.approach(w, p, i, e);
     else if (this.goal && this.goal.spot.l === here) this.arrive(w, p, i, here);
     else if (this.goal) { this.decideAt = w.tick; }
     if (!this.fly && here.swim && p.wall !== 0 && p.wall === Math.sign(i.x)) this.leap(w, 'jump', here, clamp(p.x - offX(here) + p.wall * 45, here.x0, here.x1), null);
@@ -301,7 +301,7 @@ export class Bot {
   }
 
   /** On the ground with a leap to make: get to the mark, then go. */
-  private approach(w: World, p: Player, i: Input, e: Edge, feet: number): void {
+  private approach(w: World, p: Player, i: Input, e: Edge): void {
     const k = this.kit, ox = offX(e.a);
     const wide = e.l1 - e.l0 > 12;
     let l0 = e.l0 + ox, l1 = e.l1 + ox;
@@ -448,7 +448,13 @@ export class Bot {
       const g = this.goal;
       if (g && this.route.length <= this.leg && Math.abs(g.spot.x + offX(here) - p.x) < ahead + 4) continue;
       const x = c.x + d * (c.w / 2 + p.w / 2 + 34);
-      if (x < here.x0 + offX(here) + 4 || x > here.x1 + offX(here) - 4) continue;
+      if (x < here.x0 + offX(here) + 4 || x > here.x1 + offX(here) - 4) {
+        // Shoved up against something, with no floor beyond to hop to: leave from here, over the top of it.
+        const e = this.route[this.leg];
+        if (p.wall !== d) continue;
+        if (this.tap(i)) { if (e && e.how !== 'fall' && e.how !== 'drop' && e.how !== 'wrap') this.takeOff(w, p, e); else this.leap(w, 'jump', here, clamp(c.x - offX(here), here.x0, here.x1), null); }
+        return;
+      }
       if (this.tap(i)) { this.leap(w, 'jump', here, x - offX(here), null); this.fly!.low = here.y + offY(here, k) - c.h; }
       return;
     }

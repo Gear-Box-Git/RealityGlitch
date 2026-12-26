@@ -1,5 +1,5 @@
 import {
-  CHAR_IDS, CRASH_SECONDS, GLITCH_EVERY, GLITCH_WARNING, MATCH_SECONDS, PIN_SECONDS, TICK, WORLD_H, WORLD_W, noInput,
+  CHAR_IDS, CORE_EVERY, CORE_EVERY_CRASH, CORES_ABOUT, CRASH_SECONDS, GLITCH_EVERY, GLITCH_WARNING, MATCH_SECONDS, PIN_SECONDS, TICK, WORLD_H, WORLD_W, noInput,
   type Body, type CharId, type Core, type Crate, type Echo, type Input, type LevelDef, type Pin, type Player,
   type Critter, type Double, type FxId, type SavePoint, type SimEvent, type Solid, type TimeBand, type Vec,
 } from './types.ts';
@@ -283,9 +283,9 @@ export class World {
     stepContacts(this, dt);
     stepCores(this, dt);
     this.save.flash = Math.max(0, this.save.flash - dt);
-    if (this.cores.length + this.players.reduce((n, p) => n + p.carrying, 0) < 5) {
+    if (this.cores.length + this.players.reduce((n, p) => n + p.carrying, 0) < CORES_ABOUT) {
       this.coreTimer += dt;
-      if (this.coreTimer > 3) { this.coreTimer = 0; this.spawnCore(); }
+      if (this.coreTimer > (this.crashed ? CORE_EVERY_CRASH : CORE_EVERY)) { this.coreTimer = 0; this.spawnCore(); }
     }
     const secs = Math.ceil(this.left);
     if (secs <= 10 && secs > 0 && Math.ceil(this.left + dt) !== secs) this.events.push({ type: 'count', n: secs });
