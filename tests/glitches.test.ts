@@ -1,14 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world.ts';
 import { LEVELS } from '../src/sim/levels/index.ts';
-import { CHAR_IDS, WORLD_H, WORLD_W, noInput, type Body, type Input, type SimEvent, type SolidDef } from '../src/sim/types.ts';
+import { CHAR_IDS, WORLD_H, WORLD_W, noInput, type Body, type Input, type LevelDef, type SimEvent, type SolidDef } from '../src/sim/types.ts';
 import { GLITCHES, glitchById } from '../src/sim/glitches.ts';
 import { embedded } from '../src/sim/physics.ts';
 import { Rng } from '../src/sim/rng.ts';
 import { Bot } from '../src/bots/bot.ts';
 
 const IDS = GLITCHES.map((g) => g.id);
-const YARD = LEVELS[0];
+/** A plain symmetrical stage that never changes, so rule tests do not depend on level art. */
+const YARD: LevelDef = {
+  id: 'yard', name: 'PLAIN', caption: 'PLAIN',
+  solids: [
+    { x: -40, y: 286, w: 720, h: 60, kind: 'solid', mat: 'stone' },
+    { x: 60, y: 222, w: 120, h: 8, kind: 'oneway', mat: 'metal' },
+    { x: 460, y: 222, w: 120, h: 8, kind: 'oneway', mat: 'metal' },
+    { x: 220, y: 158, w: 200, h: 8, kind: 'oneway', mat: 'metal' },
+    { x: 20, y: 158, w: 90, h: 8, kind: 'oneway', mat: 'metal' },
+    { x: 530, y: 158, w: 90, h: 8, kind: 'oneway', mat: 'metal' },
+    { x: 130, y: 96, w: 90, h: 8, kind: 'oneway', mat: 'metal' },
+    { x: 420, y: 96, w: 90, h: 8, kind: 'oneway', mat: 'metal' },
+  ],
+  spawns: [{ x: 100, y: 286 }, { x: 540, y: 286 }, { x: 190, y: 286 }, { x: 450, y: 286 }],
+  save: { x: 320, y: 286 },
+  saveAlts: [{ x: 320, y: 158 }, { x: 80, y: 286 }, { x: 560, y: 286 }],
+  coreSpawns: [{ x: 65, y: 135 }, { x: 575, y: 135 }, { x: 175, y: 72 }, { x: 465, y: 72 }, { x: 320, y: 135 }, { x: 40, y: 262 }, { x: 600, y: 262 }],
+  crates: [{ x: 230, y: 276, s: 18 }, { x: 410, y: 278, s: 14 }, { x: 90, y: 210, s: 14 }],
+};
 const solid = (x: number, y: number, w: number, h: number, kind: SolidDef['kind'] = 'solid', mat: SolidDef['mat'] = 'metal'): SolidDef => ({ x, y, w, h, kind, mat });
 /** A harbour in miniature: stone pier, water, a hole, a low tunnel, walls and platforms. */
 const TRICKY = {
@@ -112,7 +130,7 @@ describe('glitch catalogue', () => {
 
 describe('every combination is safe', () => {
   it.each(IDS)('%s alone', (id) => {
-    stress([id], YARD, 3, false); stress([id], TRICKY, 4, false); stress([id], TRICKY, 5, true, 30);
+    stress([id], YARD, 3, false); LEVELS.forEach((l, k) => stress([id], l, 20 + k, k % 2 > 0, 12)); stress([id], TRICKY, 4, false); stress([id], TRICKY, 5, true, 30);
   });
   it('all pairs', () => {
     let n = 0;

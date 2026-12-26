@@ -10,7 +10,7 @@ app.whenReady().then(() => {
   win = new BrowserWindow({
     width: 1280, height: 720, minWidth: 640, minHeight: 360, useContentSize: true,
     backgroundColor: '#000000', title: 'The Reality Glitch', autoHideMenuBar: true, show: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   });
   win.removeMenu();
   win.once('ready-to-show', () => win.show());

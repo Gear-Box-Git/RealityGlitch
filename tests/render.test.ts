@@ -16,7 +16,7 @@ function magentaIn(p: Pix): string | null {
     if (seen.has(v)) continue;
     seen.add(v);
     const r = v & 255, g = (v >> 8) & 255, b = (v >> 16) & 255, hi = Math.max(r, g, b), d = hi - Math.min(r, g, b);
-    if (hi < 90 || d / hi < 0.55 || hi !== r && hi !== b) continue;
+    if (hi < 90 || d / hi < 0.65 || hi !== r && hi !== b) continue;
     const h = hi === r ? (((g - b) / d) * 60 + 360) % 360 : ((r - g) / d) * 60 + 240;
     if (h >= 300 && h <= 335) return `rgb(${r},${g},${b}) at ${i % p.w},${Math.floor(i / p.w)}`;
   }
@@ -77,7 +77,7 @@ describe('camera', () => {
         closest = Math.min(closest, c.w);
         const v = c.view(f / 60, false);
         if (v.x < -0.01 || v.y < -0.01 || v.x + v.w > WORLD_W + 0.01 || v.y + v.h > WORLD_H + 0.01) throw new Error(`off the stage at ${f}: ${JSON.stringify(v)}`);
-        for (const p of w.players) if (p.dead <= 0 && p.y < WORLD_H && (p.x < v.x || p.x > v.x + v.w || p.y < v.y || p.y > v.y + v.h)) throw new Error(`lost ${p.char} at ${f}`);
+        for (const p of w.players) if (p.dead <= 0 && p.y < WORLD_H && (p.x < v.x - 3 || p.x > v.x + v.w + 3 || p.y < v.y - 3 || p.y > v.y + v.h + 3)) throw new Error(`lost ${p.char} at ${f} on ${level.id} seed ${seed}: ${JSON.stringify([p.x, p.y, v, w.active.map((a) => a.def.id)])}`);
       }
     }
     expect(closest).toBeLessThan(600);

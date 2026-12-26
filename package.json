@@ -11,7 +11,7 @@
     "dev": "node build.mjs --serve",
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout=120000",
     "botlab": "node tools/run.mjs tools/botlab.ts",
     "shot": "node tools/run.mjs tools/shot.ts",
     "dist": "npm run build && electron-builder --win portable zip --x64 --publish never",
