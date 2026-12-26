@@ -119,9 +119,9 @@ function boat(p: Pix, s: Solid, t: number, stuck: boolean): void {
   p.poly([at(-L + 7, 9), at(L - 8, 9), at(L - 9, 11), at(-L + 8, 11)], c === NIGHT ? 0x1a2440 : 0x38646a);
   p.poly([at(-L - 2, -1), at(L + 3, -1), at(L, 3), at(-L, 3)], 0xf18649); p.poly([at(-L, 1), at(L, 1), at(L, 3), at(-L, 3)], 0xd16641);
   p.limb(...at(40, 0), ...at(39, -50), 2, 1.4, c.post); p.line(...at(39, -46), ...at(L, -1), c.post);
-  p.poly([at(-46, -1), at(-46, -18), at(-23, -20), at(-20, -1)], c === NIGHT ? 0x4a3a48 : 0x4c747a);
-  p.poly([at(-50, -17), at(-19, -19), at(-19, -22), at(-50, -20)], 0xd0794c);
   if (c === NIGHT) { const g = at(-34, -10); p.glow(g[0], g[1], 30, 0xffe0a0, 0.09); }
+  p.poly([at(-46, -1), at(-46, -18), at(-23, -20), at(-20, -1)], c === NIGHT ? 0x191c29 : 0x2c5058);
+  p.poly([at(-50, -17), at(-19, -19), at(-19, -22), at(-50, -20)], 0xd0794c);
   p.poly([at(-42, -6), at(-42, -14), at(-26, -15), at(-26, -6)], 0xffff93);
   // Lamplight broken up on the water.
   if (!stuck) for (let j = 0, y = s.y + 21; y < WORLD_H; y += 4, j++) p.rect(mx - 42 + Math.sin(t * 2 + j * 1.9) * 5, y, 12 - (j % 3) * 2, 1, c.moon);
