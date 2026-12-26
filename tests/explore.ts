@@ -4,7 +4,7 @@ import { stepPlayer } from '../src/sim/player.ts';
 import { glitchById } from '../src/sim/glitches.ts';
 import { World } from '../src/sim/world.ts';
 
-const TRIES = [-1, 0, 1].flatMap((x) => [{ x, jump: 60, drop: 0 }, { x, jump: 14, drop: 0 }, { x, jump: 0, drop: 8 }, { x, jump: 0, drop: 0 }])
+const TRIES = [-1, 0, 1].flatMap((x) => [{ x, jump: 60, drop: 0 }, { x, jump: 14, drop: 0 }, { x, jump: 6, drop: 0 }, { x, jump: 0, drop: 8 }, { x, jump: 0, drop: 0 }])
   // Climb straight up, then lean.
   .concat([-1, 1].flatMap((x) => [{ x: x * 10, jump: 60, drop: 0 }, { x: x * 10, jump: 0, drop: 8 }]));
 

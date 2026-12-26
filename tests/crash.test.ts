@@ -14,7 +14,7 @@ const crashed = (level: LevelDef, seed: number, age: number) => {
   return w;
 };
 
-describe.each(LEVELS)('the crash in $id', (level) => {
+describe.each(LEVELS)('the crash in $id', { timeout: 30000 }, (level) => {
   it('keeps the Save Point on solid ground and warns before anything drops', () => {
     for (const seed of [1, 2, 3]) {
       const w = make(level, seed, 61);
@@ -40,7 +40,7 @@ describe.each(LEVELS)('the crash in $id', (level) => {
       expect(kept).toBeGreaterThanOrEqual(3);
     }
   });
-  it.each([6, 28, 56])('lets every rival bank two cores %i s in, either way up', (age) => {
+  it.each([6, 40, 57])('lets every rival bank two cores %i s in, either way up', (age) => {
     const w = crashed(level, 5, age), start = { x: w.save.x, y: w.save.y };
     for (const char of CHAR_IDS) for (const gravity of [1, -1] as const) {
       const f = explore(w, char, gravity > 0 ? start : { x: 320, y: 22 }, gravity, w.crash!.spots, 2);

@@ -2,6 +2,7 @@ import { CREAM, GLITCH, GLITCH_LIGHT, PLAYER } from './palette.ts';
 import { Pix } from './pix.ts';
 import { drawCharacter, poseOf } from './characters.ts';
 import { sceneFor, type Scene } from './scene.ts';
+import { withCrash } from './scenes/crash.ts';
 import { WORLD_H, WORLD_W, type SimEvent } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 import { CHARS } from '../sim/chars.ts';
@@ -21,7 +22,7 @@ export class Renderer {
   private scene: Scene;
   private t = 0;
   constructor(readonly world: World, public opts: VisualOptions) {
-    this.scene = sceneFor(world.level);
+    this.scene = withCrash(sceneFor(world.level), world, () => this.opts.reduceFlashing);
     this.anims = world.players.map(() => ({ stride: 0, spin: 0 }));
   }
   /** Advance animation by one frame. Call once per rendered frame with the sim events since the last. */

@@ -24,7 +24,8 @@ export function startCrash(w: World): void {
   for (const s of [...w.solids]) {
     if (s.gone) continue;
     if (s.kind === 'liquid') { s.fallIn = 1.2; continue; } // the water drains away
-    if (inside(s)) { s.gone = true; continue; }
+    // Steps under the surface go with it; things buried in a floor were never seen.
+    if (inside(s) || s.y > WORLD_H - 25) { s.gone = true; continue; }
     const x0 = Math.max(0, s.x), x1 = Math.min(WORLD_W, s.x + s.w), width = x1 - x0;
     if (width <= 130) { s.island = true; s.hx = s.x; s.hy = s.y; continue; }
     const n = Math.max(2, Math.round(width / 118)), gap = 26, cw = (width - gap * (n - 1)) / n;
@@ -78,8 +79,8 @@ function reach(w: World): Reach {
   return new Reach(standing(w).map(ground), at, w.save.solidId);
 }
 /** 0 when every island can be travelled to and from the Save Point and enough of the level's core spawns are in reach. */
-function deficit(w: World, r: Reach, skipId = -1): number {
-  const v = r.survey(skipId);
+function deficit(w: World, r: Reach, gone: readonly number[] = []): number {
+  const v = r.survey(gone);
   let n = 0;
   for (const c of w.level.coreSpawns) if (v.canReach(c) && ++n >= 2) break;
   return v.cut + (2 - n) * 2;
@@ -91,8 +92,10 @@ function crackOne(w: World): void {
   if (all.length <= KEEP) return;
   const r = reach(w), now = deficit(w, r);
   for (const s of w.rng.shuffle(all.filter((q) => q.id !== w.save.solidId))) {
-    if (deficit(w, r, s.id) > now) continue;
-    s.fallIn = CRACK_SECONDS;
+    // Whatever is stacked on it goes too.
+    const set = [s, ...all.filter((q) => q.w < 60 && Math.abs(q.hy + q.h - s.hy) < 4 && q.hx < s.hx + s.w && q.hx + q.w > s.hx)];
+    if (set.some((q) => q.id === w.save.solidId) || deficit(w, r, set.map((q) => q.id)) > now) continue;
+    for (const q of set) q.fallIn = CRACK_SECONDS;
     w.events.push({ type: 'islandcrack', x: s.x + s.w / 2, y: s.y });
     return;
   }
