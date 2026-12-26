@@ -102,6 +102,6 @@ export interface SavePoint { x: number; y: number; solidId: number; flash: numbe
 export type SimEvent =
   | { type: 'jump' | 'land' | 'grab' | 'bank' | 'act' | 'hit' | 'fall' | 'respawn' | 'pin' | 'splash' | 'echo' | 'airjump' | 'walljump' | 'step'; x: number; y: number; p: number; n?: number }
   | { type: 'warn' | 'glitch' | 'unglitch'; id: string }
-  | { type: 'pinend' | 'corespawn' | 'islandfall' | 'crate' | 'fx'; x: number; y: number; id?: string }
+  | { type: 'pinend' | 'corespawn' | 'islandcrack' | 'islandfall' | 'islandrise' | 'crate' | 'fx'; x: number; y: number; id?: string }
   | { type: 'crash' | 'over' | 'start' }
   | { type: 'count'; n: number };
