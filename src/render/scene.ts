@@ -1,6 +1,8 @@
 import type { LevelDef, Solid } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 import type { Pix } from './pix.ts';
+import { market } from './scenes/market.ts';
+import { rooftop } from './scenes/rooftop.ts';
 import { yard } from './scenes/yard.ts';
 
 /** One place: its light, its backdrop and the look of its terrain. */
@@ -12,5 +14,9 @@ export interface Scene {
   solid(p: Pix, s: Solid, kind: Solid['kind'], w: World, t: number): void;
 }
 
-const SCENES: Record<string, Scene> = { yard };
+const SCENES: Record<string, Scene> = {
+  yard,
+  market,
+  rooftop,
+};
 export const sceneFor = (l: LevelDef): Scene => SCENES[l.id] ?? yard;
