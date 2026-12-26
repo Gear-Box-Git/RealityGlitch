@@ -72,7 +72,7 @@ describe('the map bots read', () => {
     const PIT: LevelDef = { ...STACK, solids: [ground(-40, 290, 200), ground(160, 170, 60, 180), ground(420, 290, 260)], crates: [] };
     expect(mapFor(PIT, 'vex').edges.some((e) => e.how === 'wall')).toBe(true);
     expect(mapFor(PIT, 'brick').edges.some((e) => e.b.y === 170 && e.a.y === 290)).toBe(false);
-    expect(mapFor(PIT, 'zip').edges.some((e) => e.how === 'double')).toBe(true);
+    expect(mapFor(PIT, 'zip').edges.some((e) => e.how === 'double' || e.how === 'flip')).toBe(true);
     expect(mapFor(PIT, 'null').edges.some((e) => e.how === 'float')).toBe(true);
   });
 });

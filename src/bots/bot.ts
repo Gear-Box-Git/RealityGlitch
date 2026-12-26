@@ -12,7 +12,9 @@ import { NATURES, SKILLS, type BotSkill, type Nature, type Skill } from './trait
 export type { BotSkill } from './traits.ts';
 
 /** A jump, drop or step-off under way. */
-interface Flying { how: Leap; to: Ledge; x: number; hold: number | null; edge: Edge | null; since: number; limit: number; left: boolean; }
+interface Flying { how: Leap; to: Ledge; x: number; hold: number | null; edge: Edge | null; since: number; limit: number; left: boolean;
+  /** Let go of jump once the feet are this high: just enough to clear a crate. */
+  low?: number; }
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
@@ -111,7 +113,7 @@ export class Bot {
     let old = this.nav;
     const settled = p.scale === 1 || Math.abs(p.scale - p.scaleTo) < 0.01;
     if (!this.kit || this.kit.gdir !== p.gdir || (settled && (this.kit.w !== 14 * s || this.kit.g !== 900 * g || this.kit.wrap !== sn.wrap || (v && this.kit.jump !== v) || (top && this.kit.jumpTop !== top)))) {
-      this.kit = makeKit(p.char, s, p.gdir, p.char === 'brick' ? 0.9 : 0.95, g, v, top, sn.wrap);
+      this.kit = makeKit(p.char, s, p.gdir, 1, g, v, top, sn.wrap);
       this.next = null;
       // Upside down, the old map is no use at all; but keep it for when the world turns back.
       if (old && old.kit.gdir !== p.gdir) {
@@ -184,7 +186,7 @@ export class Bot {
     if (!g && here && !here.sinking) { this.stroll(w, p, here); return; }
     if (g && (!this.goal || g.kind !== this.goal.kind || g.id !== this.goal.id)) {
       this.goalSince = w.tick; this.hops = 0;
-      if (this.goal && w.tick > this.restUntil + 80 && this.rng.next() < this.sk.dawdle && here) this.restUntil = w.tick + Math.round(this.sk.pause * this.rng.range(0.3, 1));
+      if (this.goal && w.tick - this.anchor.t < 40 && w.tick > this.restUntil + 80 && this.rng.next() < this.sk.dawdle * this.nature.idle && here) this.restUntil = w.tick + Math.round(this.sk.pause * Math.min(1.2, this.nature.idle) * this.rng.range(0.3, 1));
     }
     this.goal = g; this.route = []; this.leg = 0; this.slip = (this.rng.next() + this.rng.next() - 1) * this.sk.aim;
     const r = g && trip.route(g.spot);
@@ -255,7 +257,13 @@ export class Bot {
       this.decideAt = w.tick;
       return;
     }
-    if (this.fly) { this.inAir(w, p, i, here, feet); if (this.fly) return; }
+    if (this.fly) {
+      this.inAir(w, p, i, here, feet);
+      if (this.fly) return;
+      // Just down: if the goal is gone or a rethink is due, that comes before setting off again.
+      if (this.goal && this.lapsed(w, p)) this.decideAt = w.tick;
+      if (this.decideAt <= w.tick) { i.x = Math.abs(p.vx) > 60 ? Math.sign(p.vx) * 0.6 : 0; return; }
+    }
     if (w.tick < this.restUntil) { if (here) i.x = this.walk(p, clamp(p.x, here.x0 + offX(here) + 5, here.x1 + offX(here) - 5), false); return; }
     if (!here) {
       // Bounced, bumped or carried off: stay over the plan's ledge if there is one, else find a landing.
@@ -321,7 +329,7 @@ export class Bot {
       }
       if (along > -5 && v < k.run * 0.6) { this.backing = 70; i.x = -e.run; return; }
       i.x = e.run;
-      if (along > -4) this.go(w, p, i, e);
+      if (along > -2.5) this.go(w, p, i, e);
       return;
     }
     i.x = this.walk(p, wide ? mark : (l0 + l1) / 2, false, 2);
@@ -355,7 +363,7 @@ export class Bot {
       if (here === f.to) {
         this.fly = null;
         const g = this.goal;
-        if (!f.edge && g && g.spot.do !== 'stand' && ++this.hops > 1) { this.shun.set(g.kind + g.id, w.tick + 300); this.hops = 0; }
+        if (!f.edge && g && g.spot.do !== 'stand' && ++this.hops > 1) { this.shun.set(`air${g.kind}${g.id}`, w.tick + 900); this.hops = 0; this.decideAt = w.tick; }
         if (f.edge) { this.fails.delete(f.edge.key); if (this.route[this.leg] === f.edge) this.leg++; }
         if (this.route.length === 0 || this.leg >= this.route.length) this.decideAt = Math.min(this.decideAt, w.tick + (this.goal?.spot.l === here ? 6 : 1));
       } else this.failed(w, f);
@@ -369,6 +377,7 @@ export class Bot {
     i.x = s.x;
     if (s.tap && f.left && (f.how !== 'wall' || p.wall !== 0)) this.tap(i);
     else i.jump = s.hold && (f.how !== 'drop');
+    if (f.low !== undefined && feet < f.low) i.jump = false;
     if (s.act && f.left && p.actCd <= 0) { i.act = !this.sent.act; if (s.ax || s.ay) { i.x = s.ax; i.y = s.ay * k.gdir; } }
     // Overshot below with no way back up: look for something else to land on.
     if (f.left && age > 6 && air.vy > 60 && feet > f.to.y + offY(f.to, k) + 10 && f.how !== 'wall') this.failed(w, f);
@@ -438,9 +447,9 @@ export class Bot {
       if (ahead < -2 || ahead > 16 || Math.abs(c.y + (p.gdir * c.h) / 2 - foot) > 8 || c.h > rise(k) - 4) continue;
       const g = this.goal;
       if (g && this.route.length <= this.leg && Math.abs(g.spot.x + offX(here) - p.x) < ahead + 4) continue;
-      const x = c.x + d * (c.w / 2 + p.w / 2 + 14);
-      if (x < here.x0 + offX(here) || x > here.x1 + offX(here)) continue;
-      if (this.tap(i)) this.leap(w, 'jump', here, x - offX(here), null);
+      const x = c.x + d * (c.w / 2 + p.w / 2 + 34);
+      if (x < here.x0 + offX(here) + 4 || x > here.x1 + offX(here) - 4) continue;
+      if (this.tap(i)) { this.leap(w, 'jump', here, x - offX(here), null); this.fly!.low = here.y + offY(here, k) - c.h; }
       return;
     }
   }

@@ -70,7 +70,8 @@ export function choose(s: Scene): Goal | null {
       x = Math.max(8, Math.min(632, x + c.vx * 0.35));
       if (u) y = (u.y - 8) * k.gdir;
     }
-    const q = quickest(trip, spotsFor(nav, x, y, k.w / 2 + 8, k.h / 2 + 9, k.h / 2 + 9));
+    // Snatching it in mid-air was tried and does not work: only standing next to it will do.
+    const q = quickest(trip, spotsFor(nav, x, y, k.w / 2 + 8, k.h / 2 + 9, k.h / 2 + 9, !((s.shun.get(`aircore${c.id}`) ?? 0) > w.tick)));
     if (!q) continue;
     const back = Math.min(home.from(q.spot.l, q.spot.x), 14);
     if (q.t + back + 0.8 > w.left / (0.5 + 0.5 * skill.foresight)) continue;

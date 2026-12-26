@@ -252,15 +252,20 @@ export class Nav {
       for (const side of [-1, 1] as const) {
         const edge = side < 0 ? near0 : near1;
         if (side < 0 ? a.x0 > edge + 2 : a.x1 < edge - 2) continue;
-        const l = inA(edge), hold = !b.oneway && dy > 3 ? edge : null;
+        // A wall climb has to lean on the wall; anything else keeps just clear of it.
+        const l = inA(edge), hold = !b.oneway && dy > 3 ? edge - side * (how === 'wall' ? 8 : 0) : null;
         // Little hop first, then a leap with a run at it.
         const far = Math.abs(l - (side < 0 ? b.x0 : b.x1));
         for (const run of far > 20 ? [0, 1] : [0]) {
           const dir = -side as -1 | 1;
           if (run && (a.swim || a.x1 - a.x0 < 34)) continue;
           const tx = inB((side < 0 ? b.x0 : b.x1) + dir * 12);
-          const t = test(how, l, run ? dir * k.run * 0.85 : 0, tx, hold);
-          if (t > 0) { push(how, l - 3, l + 3, tx, hold, run ? dir : 0, t); ok = true; break; }
+          // A running jump leaves from the very lip; the last stretch only when nothing safer will do.
+          for (const lip of run && (dir > 0 ? a.open1 && l > a.x1 - 3 : a.open0 && l < a.x0 + 3) ? [0, hw * 0.8] : [0]) {
+            const at = l + dir * lip, t = test(how, at, run ? dir * k.run * 0.9 : 0, tx, hold);
+            if (t > 0) { push(how, at - 3, at + 3, tx, hold, run ? dir : 0, t + lip * 0.02); ok = true; break; }
+          }
+          if (ok) break;
         }
       }
       if (ok) return;
@@ -391,7 +396,7 @@ export function spotsFor(nav: Nav, x: number, y: number, rx: number, up: number,
     if (c >= Y - a && c <= Y + b) { out.push({ l, x: sx - ox, extra: 0, do: 'stand' }); continue; }
     if (!hops) continue;
     const need = c - (Y + b);
-    if (need > 0 && need < tall - 3 && !l.swim) out.push({ l, x: sx - ox, extra: 0.35, do: 'hop' });
+    if (need > 0 && need < tall - 5 && !l.swim) out.push({ l, x: sx - ox, extra: 0.35, do: 'hop' });
     else if (l.oneway && c < Y - a && Math.abs(sx - x) < rx) {
       const u = nav.under(x, l.y + 8);
       if (u && u.y > Y - 10) out.push({ l, x: sx - ox, extra: 0.3 + Math.sqrt((2 * (Y - c)) / k.g), do: 'drop' });

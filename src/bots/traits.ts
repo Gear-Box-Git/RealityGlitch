@@ -42,14 +42,16 @@ export interface Nature {
   shy: number;
   /** Ticks to cool off between swings at people. */
   temper: number;
+  /** Likes a breather between errands (1 is average); scales how often and how long. */
+  idle: number;
 }
 export const NATURES: Record<CharId, Nature> = {
   // Never sits still; grabs one and sprints it home, and bumps anyone on the way.
-  vex: { mug: 0.5, nerves: 0, heights: 0, guard: 0, shy: 0.5, temper: 320 },
+  vex: { mug: 0.5, nerves: 0, heights: 0, guard: 0, shy: 0.5, temper: 500, idle: 1.15 },
   // Fills both arms, then plants himself by the Save Point and swings.
-  brick: { mug: 0.75, nerves: 0.02, heights: -0.15, guard: 0.4, shy: 0.35, temper: 140 },
+  brick: { mug: 0.5, nerves: 0.02, heights: -0.15, guard: 0.1, shy: 0.35, temper: 140, idle: 0.9 },
   // Lives on the top tiers and drops in from above.
-  zip: { mug: 0.45, nerves: 0.02, heights: 0.2, guard: 0, shy: 0.55, temper: 90 },
+  zip: { mug: 1.1, nerves: 0.3, heights: 0.2, guard: 0, shy: 0.55, temper: 60, idle: 0.35 },
   // Would sooner take yours than find one.
-  null: { mug: 0.6, nerves: 0.06, heights: 0, guard: 0.15, shy: 0.6, temper: 560 },
+  null: { mug: 0.5, nerves: 0.06, heights: 0, guard: 0.15, shy: 0.6, temper: 1000, idle: 1 },
 };
