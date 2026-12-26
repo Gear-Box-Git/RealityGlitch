@@ -1,9 +1,9 @@
 import { WORLD_H, WORLD_W, type Input, type Player } from './types.ts';
 import type { World } from './world.ts';
 import { BODY_H, BODY_W, CHARS } from './chars.ts';
-import { easeOffCrates, embedded, liquidAt, moveBody, resize, unstick } from './physics.ts';
+import { CEILING_ID, easeOffCrates, embedded, liquidAt, moveBody, resize, unstick } from './physics.ts';
 import { gdirAt, gravityAt, gripAt, magnetOn, slideAt, wrap } from './rules.ts';
-import { impact, stomp } from './contact.ts';
+import { doubleOf, impact, stomp } from './contact.ts';
 
 const approach = (v: number, to: number, by: number) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
 const PIN_COOLDOWN = 25;
@@ -95,6 +95,7 @@ export function stepPlayer(w: World, p: Player, raw: Input, dt: number): void {
   }
 
   // --- jump
+  if (p.grounded || p.wet) p.offCeiling = p.grounded && p.gdir < 0 && p.groundId === CEILING_ID;
   if (pressed.jump) p.jumpBuf = 0.12;
   if (p.grounded || p.wet) { p.coyote = 0.09; p.airJumps = c.airJumps; p.floatLeft = 1.5; }
   const canWall = p.char === 'vex' && p.wall !== 0 && !p.grounded;
@@ -110,8 +111,10 @@ export function stepPlayer(w: World, p: Player, raw: Input, dt: number): void {
     else if (p.airJumps > 0) { kind = 'airjump'; p.airJumps--; }
     if (kind) {
       if (echo) leaveEcho(w, p);
-      p.vy = -p.gdir * c.jump * Math.max(1, Math.sqrt(size)) * (kind === 'airjump' ? 0.9 : p.wet ? 1.13 : 1)
-        * (kind === 'jump' && w.glitchAt('bounce', p.x, p.y) ? 1.22 : 1);
+      p.vy = -p.gdir * c.jump * Math.max(1, Math.sqrt(size)) * (kind === 'airjump' ? 0.9 : p.wet ? 1.17 : 1)
+        * (kind === 'jump' && w.glitchAt('bounce', p.x, p.y) ? 1.22 : 1)
+        // The frame's ceiling is further from the top tier than tiers are from each other.
+        * (p.offCeiling ? 1.32 : 1);
       p.jumpBuf = 0; p.coyote = 0; p.grounded = false; p.jumpHeld = true;
       w.events.push({ type: kind, x: p.x, y: p.y + (p.gdir * p.h) / 2, p: p.id });
     }
@@ -262,6 +265,13 @@ function stepAct(w: World, p: Player, dt: number): void {
     if (Math.abs(q.x - p.x - hx * p.scale) < rw * p.scale + q.w / 2 && Math.abs(q.y - p.y - hy * p.scale) < rh * p.scale + q.h / 2) {
       p.actHit |= 1 << q.id;
       hitPlayer(w, p, q, kx * Math.sqrt(p.scale), ky, stun);
+    }
+  }
+  // Any special move bursts a rival's double for a while.
+  for (const q of w.players) {
+    const d = q === p ? null : doubleOf(w, q);
+    if (d && Math.abs(d.x - p.x - hx * p.scale) < rw * p.scale + q.w / 2 && Math.abs(d.y - p.y - hy * p.scale) < rh * p.scale + q.h / 2) {
+      w.doubles[q.id].off = 4; w.fx('pop', d.x, d.y, q.id);
     }
   }
 }

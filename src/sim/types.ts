@@ -68,6 +68,8 @@ export interface Player extends Body {
   gdir: 1 | -1;
   grounded: boolean;
   groundId: number;
+  /** Last stood on the frame's ceiling, from where jumps carry further. */
+  offCeiling: boolean;
   wall: -1 | 0 | 1;
   wet: boolean;
   coyote: number;

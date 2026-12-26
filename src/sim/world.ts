@@ -130,7 +130,7 @@ export class World {
     const sp = this.level.spawns[id % this.level.spawns.length];
     return {
       id, char, bot, x: sp.x, y: sp.y - BODY_H / 2, w: BODY_W, h: BODY_H, vx: 0, vy: 0,
-      facing: sp.x < WORLD_W / 2 ? 1 : -1, gdir: 1, grounded: false, groundId: -1, wall: 0, wet: false,
+      facing: sp.x < WORLD_W / 2 ? 1 : -1, gdir: 1, grounded: false, groundId: -1, offCeiling: false, wall: 0, wet: false,
       coyote: 0, jumpBuf: 0, jumpHeld: false, airJumps: 0, floatLeft: 0, carrying: 0,
       actT: 0, actCd: 0, actX: 1, actY: 0, actHit: 0, pinCd: 0, stun: 0, invuln: 0, dead: 0,
       scale: 1, scaleTo: 1, banked: 0, bankT: 0, lastHitBy: -1, downT: 0, tagCd: 0, prev: noInput(), input: noInput(),

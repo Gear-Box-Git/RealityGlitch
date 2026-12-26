@@ -260,6 +260,14 @@ describe('each rule really changes', () => {
     w.cores.push({ id: 900, x: 520, y: 262, vx: 0, vy: 0, loose: false, age: 0, lock: 0, spawn: 6, grounded: false, fear: 0, runDir: 1, runT: 0 });
     run(w, 0.1); expect(w.players[0].carrying).toBe(1); expect(w.doubles[0].x).toBeCloseTo(520, 0);
   });
+  it('copy: a special move bursts a double for a while', () => {
+    const w = make(YARD, 1, { players: CHAR_IDS.slice(0, 2).map((char) => ({ char, bot: true })) }); w.critters = []; w.crates = []; const [a, b] = w.players;
+    Object.assign(b, { x: 140 }); Object.assign(a, { x: 470, facing: 1 }); begin(w, 'copy'); run(w, 0.2);
+    const ev = run(w, 0.3, [{ act: true }]); expect(ev.some((e) => e.type === 'glitchfx' && e.id === 'pop')).toBe(true); expect(w.doubles[1].off).toBeGreaterThan(3); expect(b.stun).toBe(0);
+  });
+  it('gravity: the ceiling is not a trap', () => {
+    for (const char of CHAR_IDS) { const w = solo(char, 175, 22); begin(w, 'gravity'); run(w, 0.4); const ground = new Set<number>(); run(w, 1.2, [{ jump: true }], (q) => { ground.add(q.players[0].groundId); }); expect([...ground].some((g) => g > 0), char).toBe(true); }
+  });
   it('tag: a touch moves one core and only one', () => {
     const w = make(YARD, 1, { players: CHAR_IDS.slice(1, 3).map((char) => ({ char, bot: true })) }); w.critters = []; w.crates = []; const [a, b] = w.players;
     Object.assign(a, { x: 400, carrying: 3 }); Object.assign(b, { x: 402 }); begin(w, 'tag');
