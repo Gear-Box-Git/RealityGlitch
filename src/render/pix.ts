@@ -61,7 +61,13 @@ export class Pix {
     const cb = (c & 255) * k, cg = ((c >> 8) & 255) * k, cr = ((c >> 16) & 255) * k;
     for (let i = o + x0; i < o + x1; i++) {
       const p = d[i];
-      if (p >>> 24 === 0) { d[i] = ((k > 255 ? 255 : k) << 24 | (c & 255) << 16 | (c & 0xff00) | c >>> 16) >>> 0; continue; }
+      const under = p >>> 24;
+      if (under < 255) {
+        // On a clear sheet the coats add up, but a halo never becomes solid.
+        const keep = (under * n) >> 8, all = Math.min(255, k + keep) || 1, u = k / (k + keep);
+        d[i] = (all << 24 | Math.round((p >> 16 & 255) * (1 - u) + (c & 255) * u) << 16 | Math.round((p >> 8 & 255) * (1 - u) + (c >> 8 & 255) * u) << 8 | Math.round((p & 255) * (1 - u) + (c >> 16 & 255) * u)) >>> 0;
+        continue;
+      }
       d[i] = (0xff000000 | ((((p >> 16) & 255) * n + cb) >> 8) << 16 | ((((p >> 8) & 255) * n + cg) >> 8) << 8 | (((p & 255) * n + cr) >> 8)) >>> 0;
     }
   }
@@ -129,13 +135,41 @@ export class Pix {
     const l = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / l / 2, ny = (bx - ax) / l / 2;
     this.poly([[ax + nx * wa, ay + ny * wa], [bx + nx * wb, by + ny * wb], [bx - nx * wb, by - ny * wb], [ax - nx * wa, ay - ny * wa]], c, a);
   }
-  /** Copy opaque pixels of another buffer; x,y is the top-left in world space. */
-  blit(s: Pix, x: number, y: number, a = 1): void {
+  /** Where each row starts in `runs`, and the filled stretches of every row as start, end pairs. */
+  private rows: Int32Array | null = null;
+  private runs: Int16Array | null = null;
+  /** Declare a picture finished. It is then copied by its filled stretches, which is much faster; never draw on it again. */
+  seal(): this {
+    const { w, h, data: d } = this, rows = new Int32Array(h + 1), runs: number[] = [];
+    for (let y = 0; y < h; y++) {
+      const o = y * w;
+      for (let x = 0; x < w;) {
+        if (d[o + x] >>> 24 === 0) { x++; continue; }
+        const from = x;
+        while (x < w && d[o + x] >>> 24 !== 0) x++;
+        runs.push(from, x);
+      }
+      rows[y + 1] = runs.length;
+    }
+    this.rows = rows; this.runs = Int16Array.from(runs);
+    return this;
+  }
+  /** Copy opaque pixels of another buffer; x,y is the top-left in world space. `keep` can leave rows out. */
+  blit(s: Pix, x: number, y: number, a = 1, keep?: (row: number) => boolean): void {
     const x0 = Math.round(x - this.ox), y0 = Math.round(y - this.oy);
     for (let j = 0; j < s.h; j++) {
       const ty = y0 + j;
-      if (ty < 0 || ty >= this.h) continue;
+      if (ty < 0 || ty >= this.h || (keep && !keep(j))) continue;
       const from = Math.max(0, this.l[ty] - x0), to = Math.min(s.w, this.r[ty] - x0);
+      if (s.rows && s.runs && a >= 1) {
+        const at = ty * this.w + x0, row = j * s.w, d = this.data, src = s.data;
+        for (let k = s.rows[j], end = s.rows[j + 1]; k < end; k += 2) {
+          const u = Math.max(from, s.runs[k]), v = Math.min(to, s.runs[k + 1]);
+          if (v - u > 32) d.set(src.subarray(row + u, row + v), at + u);
+          else for (let i = u; i < v; i++) d[at + i] = src[row + i];
+        }
+        continue;
+      }
       let o = ty * this.w + x0 + from;
       for (let i = from; i < to; i++, o++) {
         const p = s.data[j * s.w + i];
@@ -149,16 +183,5 @@ export class Pix {
   copyRow(s: Pix, sy: number, sx: number, y: number): void {
     const a = this.l[y], b = Math.min(this.r[y], s.w - sx);
     if (b > a) this.data.set(s.data.subarray(sy * s.w + sx + a, sy * s.w + sx + b), y * this.w + a);
-  }
-  /** One bright edge where the light hits: recolours opaque pixels whose light-side neighbour is empty. */
-  rim(c: Color, dx = 1, dy = 0): void {
-    const { w, h, data: d } = this, v = abgr(c), hits: number[] = [];
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = y * w + x;
-      if (d[i] >>> 24 === 0) continue;
-      const nx = x + dx, ny = y + dy;
-      if (nx < 0 || ny < 0 || nx >= w || ny >= h || d[ny * w + nx] >>> 24 === 0) hits.push(i);
-    }
-    for (const i of hits) d[i] = v;
   }
 }

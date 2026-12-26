@@ -55,6 +55,22 @@ describe('characters', () => {
       expect(right).toBeGreaterThan(8); expect(left).toBeLessThan(right);
     }
   });
+  it('turns over without a jump, even when gravity changes its mind half way or the player looks round', () => {
+    const wrap = (a: number) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+    for (const back of [4, 7, 10, 14, 20, 60]) for (const look of [3, 9, 15, 61, 66]) {
+      const an = new FigureAnimator('brick'), p = actor('brick', { grounded: false });
+      let last = an.update(TICK, p).spin;
+      for (let f = 0; f < 140; f++) {
+        if (f === 2) p.gdir = -1;
+        if (f === 2 + back) p.gdir = 1;
+        if (f === look) p.facing = -1;
+        const spin = an.update(TICK, p).spin;
+        expect(wrap(spin - last), `back ${back} look ${look} frame ${f}`).toBeLessThan(0.3);
+        last = spin;
+      }
+      expect(last).toBe(0);
+    }
+  });
   it('survives a rough ride without a NaN and leaves the actor alone', () => {
     for (const c of CHAR_IDS) {
       const an = new FigureAnimator(c), p = actor(c), out = new Pix(480, 400);

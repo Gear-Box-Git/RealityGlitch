@@ -26,7 +26,7 @@ export class FigureAnimator {
   private state: FigureState = 'idle';
   private fade = 0; private fadeLen = 1;
   private t = 0;
-  private spin = 0; private spinV = 0; private side: 1 | -1 = 1;
+  private spin = 0; private spinV = 0; private over = 1;
   private act = -1;
   private wasAct = 0;
   private air = 0; private fell = 0;
@@ -77,20 +77,22 @@ export class FigureAnimator {
 
     // --- gravity spin: a lively spring with one small overshoot
     const goal = p.gdir < 0 ? Math.PI : 0;
-    if (first) { this.spin = goal; this.side = p.facing; }
-    if (Math.abs(goal - this.spin) < 0.4) this.side = p.facing;
+    if (first) this.spin = goal;
+    // Which way round is settled on the way out of rest. Changing it later, or when gravity
+    // flips back half way, would throw the figure to the mirror image of its angle.
+    if (this.spin === 0 || this.spin === Math.PI) this.over = goal === 0 ? -p.facing : p.facing;
     this.spinV += ((goal - this.spin) * 110 - this.spinV * 17) * dt;
     this.spin += this.spinV * dt;
-    // Always tip over forwards. Signs only matter mid-turn.
-    q.spin = this.spin * (goal === 0 ? -this.side : this.side);
-    if (Math.abs(this.spin - goal) < 0.01) q.spin = goal;
+    if (Math.abs(this.spin - goal) < 0.01 && Math.abs(this.spinV) < 0.2) { this.spin = goal; this.spinV = 0; }
+    // Always tip over forwards.
+    q.spin = this.spin === goal ? goal : this.spin * this.over;
 
     // --- pick a state and cross-fade into it
     const s = force ?? this.pick(q, goal);
     if (s !== this.state) {
       copy(this.from, l.j); this.from.roll = 0;
       // Turning a page on the run cycle takes longer than snapping into a punch.
-      this.fadeLen = s === 'act' ? 0.035 : s === 'hit' ? 0.05 : s === 'land' ? 0.05 : this.state === 'land' || s === 'idle' ? 0.16 : 0.11;
+      this.fadeLen = s === 'act' ? 0.035 : s === 'hit' ? 0.07 : s === 'land' ? 0.08 : this.state === 'land' || s === 'idle' ? 0.16 : 0.11;
       this.fade = first ? 0 : this.fadeLen;
       this.state = s;
     }
@@ -102,7 +104,12 @@ export class FigureAnimator {
 
     // --- knocked about: roll with the blow, then come back the short way
     if (s === 'hit' && !p.grounded) this.roll += (q.vx * 0.05 + sign(q.vx) * 3) * dt;
-    else { this.roll -= Math.round(this.roll / TAU) * TAU; this.roll *= Math.exp(-dt * 14); }
+    else {
+      this.roll -= Math.round(this.roll / TAU) * TAU;
+      // No faster than the blow itself spun them, or the limbs jump.
+      const back = this.roll * (1 - Math.exp(-dt * 14)), most = 13 * dt;
+      this.roll -= Math.max(-most, Math.min(most, back));
+    }
     l.j.roll += this.roll;
 
     // --- cloth on a spring

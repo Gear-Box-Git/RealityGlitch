@@ -19,7 +19,9 @@ const SY = (x: number, y: number) => ty + x * ay + y * by;
 function aim(q: Pose, j: Joints, turn: number, cx: number, cy: number): void {
   K = q.scale * 0.5 * BUILD[q.char].size;
   // Standing on the ceiling mirrors the figure as well, or it would look the wrong way.
-  const f = turn * (Math.cos(q.spin) < -0.001 ? -1 : 1), a = q.spin + j.roll * (f < 0 ? -1 : 1), c = Math.cos(a), s = Math.sin(a);
+  // It goes through the thin middle like any other turn, over a few frames as the body passes level.
+  const over = Math.cos(q.spin) / 0.45, side = over < -0.001 ? -1 : 1;
+  const f = turn * side * Math.max(0.4, Math.min(1, Math.abs(over))), a = q.spin + j.roll * (f < 0 ? -1 : 1), c = Math.cos(a), s = Math.sin(a);
   ax = f * K * c; ay = f * K * s; bx = K * s; by = -K * c;
   tx0 = cx - MID; ty0 = cy - MID;
   tx = cx - 22 * q.scale * s; ty = cy + 22 * q.scale * c;
@@ -312,16 +314,6 @@ function halos(dst: Pix, q: Pose, ix: number, iy: number, alpha: number, over: b
     if (over) dst.disc(lx, ly, lamp.r[i] * 0.62, lamp.c[i], lamp.a[i] * alpha * 0.8);
     else dst.glow(lx, ly, lamp.r[i], lamp.c[i], lamp.a[i] * alpha);
   }
-}
-
-/** The same figure as one flat colour in broken stripes: an echo left hanging in the air. */
-export function drawEcho(dst: Pix, q: Pose, x: number, y: number, color: Color, alpha = 0.85): void {
-  const j = jointsOf(q), ix = Math.round(x - dst.ox), iy = Math.round(y - dst.oy);
-  aim(q, j, q.facing, MID, MID);
-  spr.clear(); lamp.n = 0; skeleton(q.char, j);
-  if (q.char === 'vex') vex(q, j); else if (q.char === 'brick') brick(j); else if (q.char === 'zip') zip(q, j); else nul(q, j, 'idle');
-  spr.stripes(Math.floor(q.t * 8));
-  spr.stamp(dst, ix - MID, iy - MID, alpha, 0, 1, Infinity, color);
 }
 
 /** World position of a hand's palm. */

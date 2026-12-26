@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world.ts';
 import { LEVELS } from '../src/sim/levels/index.ts';
-import { CHAR_IDS, TICK, WORLD_H, WORLD_W, type LevelDef } from '../src/sim/types.ts';
+import { CHAR_IDS, noInput, TICK, WORLD_H, WORLD_W, type LevelDef } from '../src/sim/types.ts';
 import { glitchById } from '../src/sim/glitches.ts';
 import { Bot } from '../src/bots/bot.ts';
 import { Renderer } from '../src/render/renderer.ts';
 import { Camera } from '../src/render/camera.ts';
-import type { Pix } from '../src/render/pix.ts';
+import { Pix } from '../src/render/pix.ts';
+import { ghost } from '../src/render/fx/echo.ts';
+import { sceneFor, type Scene } from '../src/render/scene.ts';
 
-/** Hue 300 to 335 with high saturation, bright enough to read as a colour. */
+/** Hue 300 to 335, bright and strong enough to read as pink. The title's dusk roses, the nearest thing in the concept art, stop at 0.57 and a spread of 80. */
 function magentaIn(p: Pix): string | null {
   const seen = new Set<number>();
   for (let i = 0; i < p.data.length; i++) {
@@ -16,7 +18,7 @@ function magentaIn(p: Pix): string | null {
     if (seen.has(v)) continue;
     seen.add(v);
     const r = v & 255, g = (v >> 8) & 255, b = (v >> 16) & 255, hi = Math.max(r, g, b), d = hi - Math.min(r, g, b);
-    if (hi < 90 || d / hi < 0.65 || hi !== r && hi !== b) continue;
+    if (d < 85 || d / hi < 0.6 || hi !== r && hi !== b) continue;
     const h = hi === r ? (((g - b) / d) * 60 + 360) % 360 : ((r - g) / d) * 60 + 240;
     if (h >= 300 && h <= 335) return `rgb(${r},${g},${b}) at ${i % p.w},${Math.floor(i / p.w)}`;
   }
@@ -59,6 +61,56 @@ describe('renderer', () => {
       last = d.slice();
     }
     expect(worst).toBeLessThan(6);
+  });
+  it('holds every layer before the first frame, so a first Pin costs nothing extra', () => {
+    const real = globalThis.Uint32Array, stage = WORLD_W * WORLD_H;
+    for (const level of LEVELS) {
+      const { w, step } = match(level, []), r = new Renderer(w, { reduceFlashing: false });
+      let made = 0;
+      globalThis.Uint32Array = new Proxy(real, { construct: (T, a, N) => { if (a[0] === stage) made++; return Reflect.construct(T, a, N); } });
+      try {
+        for (let f = 0; f < 60; f++) { if (f === 20) w.dropPin(w.players[0]); step(); r.update(TICK, w.drain()); r.draw(); }
+      } finally { globalThis.Uint32Array = real; }
+      expect(made, level.id).toBe(0);
+    }
+  });
+  it('sinks bright places into the same night as dark ones, and keeps the Save Point shining', () => {
+    for (const level of LEVELS) {
+      const { w, step } = match(level, []), r = new Renderer(w, { reduceFlashing: true });
+      for (const id of ['mirror', 'tag']) w.active.push({ def: glitchById(id), age: 0 });
+      for (let f = 0; f < 300; f++) { step(); w.players.forEach((q) => { q.dead = 9; }); r.update(TICK, w.drain()); }
+      const p = r.draw(), luma = (v: number) => ((v & 255) * 0.3 + (v >> 8 & 255) * 0.59 + (v >> 16 & 255) * 0.11) / 255;
+      let sum = 0;
+      for (const v of p.data) sum += luma(v);
+      expect(sum / p.data.length, level.id).toBeLessThan(0.3);
+      expect(luma(p.data[Math.round(w.save.y - 21) * WORLD_W + Math.round(w.save.x - 9)]), level.id).toBeGreaterThan(0.38);
+    }
+  });
+  it('shakes doomed ground in one place only, and never when flashing is reduced', () => {
+    for (const calm of [false, true]) {
+      const w = new World({ level: LEVELS[0], players: CHAR_IDS.map((char) => ({ char, bot: true })), seed: 1, countdown: 0, glitchPool: [], seconds: 60.01 });
+      const r = new Renderer(w, { reduceFlashing: calm }), scene = (r as unknown as { scene: Scene }).scene, seen = new Set<number>();
+      const solid = scene.solid.bind(scene), blit = r.pix.blit.bind(r.pix);
+      scene.solid = (p, ...rest) => { expect(p.ox).toBe(0); solid(p, ...rest); };
+      r.pix.blit = (...a) => { seen.add(r.pix.ox); blit(...a); };
+      const poly = r.pix.poly.bind(r.pix);
+      r.pix.poly = (...a) => { seen.add(r.pix.ox); poly(...a); };
+      for (let f = 0; f < 60 * 9; f++) { w.step(w.players.map(noInput)); r.update(TICK, w.drain()); r.draw(); }
+      if (calm) expect([...seen]).toEqual([0]); else { expect(seen.size).toBeGreaterThan(2); for (const x of seen) expect(Math.abs(x)).toBeLessThan(3); }
+    }
+  });
+  it('keeps the drone blades from flickering', () => {
+    const level = LEVELS.find((l) => l.id === 'rooftop')!, { w } = match(level, []), s = sceneFor(level), drone = w.solids.find((q) => q.hy < 60)!;
+    const shot = (t: number) => { const p = new Pix(WORLD_W, WORLD_H); s.backdrop(new Pix(WORLD_W, WORLD_H), w, t, false); s.solid(p, drone, drone.kind, w, t); return p.data; };
+    const a = shot(1);
+    for (let i = 1; i < 12; i++) expect(shot(1 + i / 60)).toEqual(a);
+  });
+  it('draws echoes, doubles and rewind places so that they cannot be mixed up', () => {
+    const body = () => { const p = new Pix(60, 60); p.rect(20, 5, 20, 50, 0x4a3c84); p.glow(30, 30, 28, 0x70d8e8, 0.1); return p; };
+    const count = (p: Pix) => p.data.reduce((n, v) => n + (v ? 1 : 0), 0);
+    const whole = count(ghost(body(), 'whole')), striped = count(ghost(body(), 'striped')), hollow = count(ghost(body(), 'hollow'));
+    // Only the body itself: its halo must not turn solid.
+    expect(whole).toBe(1000); expect(striped).toBeGreaterThan(600); expect(striped).toBeLessThan(700); expect(hollow).toBe(136);
   });
   it('never writes to the world', () => {
     const a = match(LEVELS[0], undefined), b = match(LEVELS[0], undefined), r = new Renderer(a.w, { reduceFlashing: false });

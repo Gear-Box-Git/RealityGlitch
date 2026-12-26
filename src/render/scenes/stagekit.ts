@@ -24,6 +24,7 @@ export class Layers {
       b = new Pix(w, h);
       b.ox = ox; b.oy = oy;
       draw(b);
+      b.seal();
       this.store.set(key, b);
     }
     return b;

@@ -9,7 +9,7 @@ import type { World } from '../sim/world.ts';
 import { Grade } from './fx/grade.ts';
 import { Distort } from './fx/distort.ts';
 import { Feedback, drawnAt, newAnim, type Anim, type Near } from './fx/feedback.ts';
-import { drawEcho, stripe } from './fx/echo.ts';
+import { drawEcho, ghost } from './fx/echo.ts';
 import { GLITCH_FX, missing, type FxCtx } from './fx/glitchfx.ts';
 import { coreTurn, drawBubble, drawCore, drawCrate, drawEdgeArrow, drawMarkers, drawPin, drawSavePoint, type Mark } from './fx/props.ts';
 
@@ -36,7 +36,7 @@ export class Renderer {
   readonly pix = new Pix(WORLD_W, WORLD_H);
   private anims: Anim[];
   private rigs: FigureAnimator[];
-  private scene: SceneExtras;
+  private scene: SceneExtras & ReturnType<typeof withCrash>;
   private t = 0;
   private grade = new Grade();
   private distort = new Distort(WORLD_W, WORLD_H);
@@ -50,6 +50,18 @@ export class Renderer {
     this.anims = world.players.map(newAnim);
     this.rigs = world.players.map((p) => new FigureAnimator(p.char));
     this.feedback = new Feedback(world, this.scene.rim, this.anims, (i, x, y) => this.snapshot(i, x, y));
+    this.warm();
+  }
+  /** Paint every cached layer and table now, behind the countdown, not on the first Pin or glitch or at the crash. */
+  private warm(): void {
+    const p = this.pix, w = this.world, sc = this.scene;
+    for (const calm of [true, false]) {
+      sc.backdrop(p, w, 0, calm);
+      if (!calm) this.grade.meter(p);
+      for (const s of w.solids) sc.solid(p, s, s.kind, w, 0);
+    }
+    sc.warm(p);
+    this.grade.strength = 1; this.grade.apply(p); this.grade.strength = 0;
   }
 
   /** Advance animation by one frame. Call once per rendered frame with the sim events since the last. */
@@ -62,7 +74,7 @@ export class Renderer {
       if (a.hold <= 0) this.rigs[i].update(dt, p);
       a.spin = this.rigs[i].pose.spin; a.stride = this.rigs[i].pose.stride;
     });
-    for (const e of w.echoes) if (!this.echoArt.has(e)) this.echoArt.set(e, stripe(this.snapshot(e.owner, e.x, e.y)));
+    for (const e of w.echoes) if (!this.echoArt.has(e)) this.echoArt.set(e, ghost(this.snapshot(e.owner, e.x, e.y), 'striped').seal());
     for (const e of events) {
       if (e.type === 'crash') this.distort.hit(1);
       else if (e.type === 'islandfall') this.distort.hit(0.25);
@@ -76,7 +88,6 @@ export class Renderer {
     this.held = now;
 
     let want = GRADE[Math.min(3, w.active.length)];
-    if (w.crashed) want = Math.max(want, 0.3);
     if (w.active.length && w.pins.length) want = 1;
     const g = this.grade, d = want - g.strength;
     g.strength += d * (1 - Math.exp(-dt * (calm ? 1.6 : 9)));
@@ -111,8 +122,8 @@ export class Renderer {
       const c: FxCtx = {
         p: this.pix, w, t: this.t, k: Math.min(1, a.age / 0.4), calm, at: (i) => drawnAt(w.players[i], this.anims[i]),
         figure: (i, x, y, o = {}) => {
-          if (!o.striped) { this.figure(this.pix, i, x, y, 1, o.flip); return; }
-          this.pix.blit(stripe(this.snapshot(i, x, y, o.flip)), x - SPR / 2, y - SPR / 2);
+          if (!o.ghost) { this.figure(this.pix, i, x, y, 1, o.flip); return; }
+          this.pix.blit(ghost(this.alone(i, x, y, o.flip), o.ghost), x - SPR / 2, y - SPR / 2);
         },
       };
       hook(c);
@@ -128,11 +139,7 @@ export class Renderer {
     const swap = !calm && w.isActive('swap');
     for (const s of w.solids) {
       if (s.gone || (!calm && missing(s) > 0) || !near(s.x + s.w / 2, s.y + s.h / 2, Math.max(s.w, s.h) / 2 + 60)) continue;
-      // An island about to drop trembles.
-      const j = !still && s.island && s.fallIn > 0 && s.fallIn < 2.5 && !w.inPin(s.x + s.w / 2, s.y) ? Math.round(Math.sin(t * 47 + s.id)) : 0;
-      p.ox -= j;
       sc.solid(p, s, swap && s.mat === 'stone' ? 'liquid' : swap && s.mat === 'water' ? 'solid' : s.kind, w, t);
-      p.ox += j;
     }
     if (!calm) this.telegraph('under');
     const sv = w.save;
@@ -168,13 +175,17 @@ export class Renderer {
     const phase = mode === 'walk' ? c.phase / (Math.PI * 2) : this.t * (mode === 'fly' ? 5 : 1.1) + c.id;
     drawPigeon(p, { x: c.x, y: c.y + (c.gdir * c.h) / 2, facing: (c.facing * c.gdir) as 1 | -1, scale: c.scale, phase, mode, rim: this.scene.rim, spin: c.gdir < 0 ? Math.PI : 0 });
   }
-  /** Player i drawn alone into a fresh sprite centred on x,y. */
-  private snapshot(i: number, x: number, y: number, flip = false): Pix {
+  /** Player i drawn alone on the scratch sprite, centred on x,y. Good until the next call. */
+  private alone(i: number, x: number, y: number, flip = false): Pix {
     const s = this.scratch;
     s.erase(); s.ox = Math.round(x) - SPR / 2; s.oy = Math.round(y) - SPR / 2;
     this.figure(s, i, Math.round(x), Math.round(y), 1, flip);
+    return s;
+  }
+  /** The same, to keep. */
+  private snapshot(i: number, x: number, y: number): Pix {
     const out = new Pix(SPR, SPR);
-    out.data.set(s.data);
+    out.data.set(this.alone(i, x, y).data);
     return out;
   }
   /** A point `d` beyond the crown of player i's head, whichever way up they are. */

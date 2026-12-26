@@ -1,8 +1,9 @@
 import type { Player, Solid } from '../../sim/types.ts';
 import { WORLD_H, WORLD_W } from '../../sim/types.ts';
 import type { World } from '../../sim/world.ts';
-import { GLITCH, GLITCH_LIGHT } from '../palette.ts';
+import { GLITCH, GLITCH_LIGHT, PLAYER } from '../palette.ts';
 import type { Pix } from '../pix.ts';
+import type { Ghost } from './echo.ts';
 
 /** What a telegraph may use. Everything here is outside the bubbles; they are drawn over it afterwards. */
 export interface FxCtx {
@@ -11,8 +12,8 @@ export interface FxCtx {
   k: number;
   /** Reduce flashing: move slowly, never blink. */
   calm: boolean;
-  /** Draw player i again somewhere else, optionally as a magenta striped double. */
-  figure(i: number, x: number, y: number, o?: { striped?: boolean; flip?: boolean }): void;
+  /** Draw player i again somewhere else, optionally as a magenta ghost. */
+  figure(i: number, x: number, y: number, o?: { ghost?: Ghost; flip?: boolean }): void;
   /** Where the renderer draws player i this frame. */
   at(i: number): { x: number; y: number };
 }
@@ -50,6 +51,13 @@ const wrapTo = (v: number, n: number) => ((v % n) + n) % n;
 /** Small arrowhead; dx,dy is one of the four directions. */
 function chevron(p: Pix, x: number, y: number, dx: number, dy: number, s: number, c = GLITCH, a = 1): void {
   for (let i = 0; i < s; i++) for (const e of i ? [-1, 1] : [0]) p.rect(x - dx * i + (dy ? e * i : 0) - 1, y - dy * i + (dx ? e * i : 0) - 1, 2, 2, c, a);
+}
+/** Four corners around a place, as if it were being cropped out: glitch outside, `c` inside. */
+function frame(p: Pix, x: number, y: number, hw: number, hh: number, c: number): void {
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const [k, col] of [[0, GLITCH], [2, c]] as const) {
+    const cx = Math.round(x) + sx * Math.round(hw - k), cy = Math.round(y) + sy * Math.round(hh - k), l = 9 - k;
+    p.rect(sx < 0 ? cx : cx - l, cy, l, 2, col); p.rect(cx - (sx < 0 ? 0 : 2), sy < 0 ? cy : cy - l + 2, 2, l, col);
+  }
 }
 /** Dashes that crawl along the walking edge of a solid. */
 function edge(c: FxCtx, s: Solid, speed: number, len: number, gap: number, y = s.y): void {
@@ -116,10 +124,10 @@ export const GLITCH_FX: Record<string, GlitchFx> = {
       const { bodySwapTo: to = [], bodySwapIn: left = Infinity } = late(c.w), near = left < 1.5;
       to.forEach((id, from) => {
         const q = c.w.players[from], r = c.w.players[id]; if (!q || !r || q === r || q.dead > 0 || r.dead > 0) return;
-        // A dotted path to the place each rival will take; it thickens for the last second and a half.
+        // A path in each rival's own colour to the place they will take, and a frame that closes on it.
         const a = c.at(from), b = c.at(id), n = Math.max(2, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / (near ? 9 : 20)));
-        for (let i = 0; i < n; i++) { const f = (i + wrapTo(c.t * (near && !c.calm ? 3 : 0.8), 1)) / n, s = near ? 3 : 2; c.p.rect(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f - Math.sin(f * Math.PI) * 18, s, s, i % 2 ? GLITCH : GLITCH_LIGHT); }
-        if (near) c.p.ring(b.x, b.y, 16 + left * 14, 1, GLITCH_LIGHT);
+        for (let i = 0; i < n; i++) { const f = (i + wrapTo(c.t * (near && !c.calm ? 3 : 0.8), 1)) / n, s = near ? 3 : 2; c.p.rect(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f - Math.sin(f * Math.PI) * 18, s, s, i % 2 ? GLITCH : PLAYER[q.char]); }
+        if (near) frame(c.p, b.x, b.y, 13 * r.scale + left * 8, 25 * r.scale + left * 8, PLAYER[q.char]);
       });
     },
   },
@@ -167,7 +175,7 @@ export const GLITCH_FX: Record<string, GlitchFx> = {
       to.forEach((v, i) => {
         const q = c.w.players[i]; if (!v || !q || q.dead > 0 || !outside(c, q)) return;
         // The ghost you will snap back into, tied to you by a closing ring.
-        c.figure(i, v.x, v.y, { striped: true });
+        c.figure(i, v.x, v.y, { ghost: 'hollow' });
         const a = c.at(i), n = Math.round(Math.hypot(a.x - v.x, a.y - v.y) / 12);
         for (let k = 1; k < n; k++) c.p.rect(v.x + ((a.x - v.x) * k) / n, v.y + ((a.y - v.y) * k) / n, 2, 2, GLITCH);
         c.p.ring(v.x, v.y, 26 + left * 12, 1, GLITCH_LIGHT);
@@ -193,7 +201,7 @@ export const GLITCH_FX: Record<string, GlitchFx> = {
       }
     },
   },
-  copy: { over(c) { for (const o of late(c.w).doubles ?? []) if (o.off <= 0 && !c.w.inPin(o.x, o.y) && c.w.players[o.owner]?.dead <= 0 && outside(c, c.w.players[o.owner])) c.figure(o.owner, o.x, o.y, { striped: true, flip: true }); } },
+  copy: { over(c) { for (const o of late(c.w).doubles ?? []) if (o.off <= 0 && !c.w.inPin(o.x, o.y) && c.w.players[o.owner]?.dead <= 0 && outside(c, c.w.players[o.owner])) c.figure(o.owner, o.x, o.y, { ghost: 'whole', flip: true }); } },
   magnet: {
     over(c) {
       const { magnetPole: pole = 0, magnetFlipIn: left = Infinity } = late(c.w); if (!pole) return;
