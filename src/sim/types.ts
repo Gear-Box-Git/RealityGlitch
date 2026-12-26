@@ -7,6 +7,10 @@ export const CRASH_SECONDS = 60;
 export const GLITCH_EVERY = 20;
 export const GLITCH_WARNING = 3;
 export const PIN_SECONDS = 5;
+/** Seconds between new cores while fewer than CORES_ABOUT are about, and the same in the last minute. */
+export const CORE_EVERY = 5;
+export const CORE_EVERY_CRASH = 3.5;
+export const CORES_ABOUT = 5;
 
 export type CharId = 'vex' | 'brick' | 'zip' | 'null';
 export const CHAR_IDS: CharId[] = ['vex', 'brick', 'zip', 'null'];

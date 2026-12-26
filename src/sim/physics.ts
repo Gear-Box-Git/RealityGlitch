@@ -19,7 +19,8 @@ export function blocksFor(w: World, b: Body, skipId = -1): Block[] {
     if (k === 'solid' || k === 'oneway') out.push({ x: s.x, y: s.y, w: s.w, h: s.h, oneway: k === 'oneway', id: s.id });
   }
   for (const c of w.crates) {
-    if (c.id !== skipId) out.push({ x: c.x - c.w / 2, y: c.y - c.h / 2, w: c.w, h: c.h, oneway: false, id: c.id });
+    // Afloat, a crate can be stood on but is no lid: swimmers come up past it.
+    if (c.id !== skipId) out.push({ x: c.x - c.w / 2, y: c.y - c.h / 2, w: c.w, h: c.h, oneway: !!liquidAt(w, c), id: c.id });
   }
   for (const c of w.critters) {
     // Its back: the head sticks up in front of this.
@@ -97,7 +98,7 @@ function moveStep(w: World, b: Body, dt: number, gdir: 1 | -1, dropThrough: bool
     }
   }
   // The upper letterbox bar is solid, so reversed gravity always has a floor.
-  if (b.y < b.h / 2) { b.y = b.h / 2; if (b.vy < 0) b.vy = 0; res.hitY = -1; if (gdir < 0) res.groundId = CEILING_ID; }
+  if (b.y < b.h / 2) { b.y = b.h / 2; if (b.vy < 0) b.vy = 0; if (gdir < 0 || res.groundId < 0) res.hitY = -1; if (gdir < 0) res.groundId = CEILING_ID; }
 }
 
 /** Is the body inside a real wall or floor? Crates, echoes and one-way platforms do not count. */
@@ -153,9 +154,16 @@ export function easeOffCrates(w: World, b: Body, selfId = -1): void {
   for (const c of w.crates) {
     if (c.id === selfId || Math.abs(c.x - b.x) >= (c.w + b.w) / 2 - 0.5 || Math.abs(c.y - b.y) >= (c.h + b.h) / 2 - 0.5) continue;
     const side = b.x === c.x ? (b.x < WORLD_W / 2 ? 1 : -1) : Math.sign(b.x - c.x);
+    // Never against someone walking out by the other side: two crates could hold them there for good.
+    if (b.vx * side < -20) continue;
     const x0 = b.x;
     b.x = Math.max(b.w / 2, Math.min(WORLD_W - b.w / 2, b.x + side * 2));
     if (embedded(w, b)) b.x = x0;
+    if (b.x !== x0) continue;
+    // Back to the wall: the crate gives way instead.
+    const c0 = c.x;
+    c.x = Math.max(c.w / 2, Math.min(WORLD_W - c.w / 2, c.x - side * 2));
+    if (embedded(w, c)) c.x = c0;
   }
 }
 

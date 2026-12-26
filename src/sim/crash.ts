@@ -1,6 +1,6 @@
 import { WORLD_H, WORLD_W, type Core, type Solid, type Vec } from './types.ts';
 import type { World } from './world.ts';
-import { Reach, type Ground } from './reach.ts';
+import { Reach, swell, type Ground } from './reach.ts';
 
 /** How long an island cracks and shakes before it lets go. */
 export const CRACK_SECONDS = 1.5;
@@ -56,7 +56,7 @@ export function stepCrash(w: World, dt: number): void {
       s.vx = 0; s.vy = Math.min(320, s.vy + (s.island ? 260 : 70) * dt);
       continue;
     }
-    const [dx, dy] = drift(c.age, s, panic);
+    const [dx, dy] = swell(c.age, s, panic);
     s.vx = (s.hx + dx - s.x) * 2;
     s.vy = Math.max(-95, Math.min(95, (s.hy + dy - s.y) * 2.4));
   }
@@ -64,14 +64,8 @@ export function stepCrash(w: World, dt: number): void {
   for (const k of w.cores) if (!k.loose) glide(k, c.spots, dt);
 }
 
-/** The whole archipelago rides one slow swell, so neighbours never part by more than a jump. */
-function drift(age: number, s: Solid, panic: number): [number, number] {
-  const ease = Math.min(1, age / 2), at = (s.hx + s.w / 2) * 0.007;
-  return [Math.sin(age * 0.45 + s.hy * 0.006) * (7 + 9 * panic) * ease, Math.sin(age * 0.9 + at) * (3 + panic) * ease];
-}
-
 const standing = (w: World): Solid[] => w.solids.filter((s) => s.island && !s.gone && s.fallIn === Infinity);
-const ground = (s: Solid): Ground => ({ id: s.id, x: s.hx, w: s.w, y: s.hy, h: s.h });
+const ground = (s: Solid): Ground => ({ id: s.id, x: s.hx, w: s.w, y: s.hy, h: s.h, solid: s.kind === 'solid' });
 function reach(w: World): Reach {
   const home = w.solids.find((s) => s.id === w.save.solidId);
   // The Save Point drifts with its island; measure it where the island rests.

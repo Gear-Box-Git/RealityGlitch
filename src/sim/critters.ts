@@ -100,7 +100,11 @@ function giant(w: World, c: Critter): void {
     const ahead = (p.x - c.x) * c.facing, feet = p.y + (p.gdir * p.h) / 2;
     if (ahead < 0 || ahead > c.w * 0.42 + p.w / 2 || Math.abs(p.y - c.y) > (c.h + p.h) / 2 - 2) continue;
     if ((feet - top(c)) * c.gdir < 12) continue;
-    if (hitPlayer(w, null, p, c.facing * 230, -c.gdir * 230, 0.4)) w.fx('boop', p.x, p.y, p.id);
+    if (hitPlayer(w, null, p, c.facing * 230, -c.gdir * 230, 0.4)) {
+      // Long enough to get out from in front, or it would pin people in a corner.
+      p.invuln = 2;
+      w.fx('boop', p.x, p.y, p.id);
+    }
   }
   for (const k of w.crates) {
     if ((k.x - c.x) * c.facing > 0 && Math.abs(k.x - c.x) < c.w * 0.4 + k.w / 2 && Math.abs(k.y - c.y) < (c.h + k.h) / 2 - 2) k.vx = c.facing * 120;
