@@ -24,26 +24,27 @@ export interface GlitchFx {
 }
 
 /**
- * State that newer rules may put on the World. All optional: a telegraph whose state is missing draws
- * nothing, so render and rules can land in either order. Rename here when the rules settle.
+ * State the rules branch keeps on the World, spelled as it is there. All optional, so a telegraph whose
+ * state is absent draws nothing and the two can land in either order. Timers are Infinity while off.
  */
 export interface LateState {
-  /** Slope of the pull, -1..1, positive to the right. */
-  tilt?: number;
-  /** Vertical strips where time runs at `rate`. */
+  tilt?: number; tiltFlipIn?: number;
   timeBands?: { x: number; w: number; rate: number }[];
-  /** Whose body each player drives, by player id. */
-  bodyOf?: number[];
-  /** Solids that are switched off, or about to be (`soon`), by id. */
-  unloading?: { id: number; soon: boolean }[];
-  /** Mirrored doubles. */
-  copies?: { owner: number; x: number; y: number }[];
+  bodySwapIn?: number; bodySwapTo?: number[];
+  rewindIn?: number; rewindTo?: ({ x: number; y: number } | null)[];
+  saveHopIn?: number; saveNext?: { x: number; y: number } | null;
+  magnetPole?: -1 | 0 | 1; magnetFlipIn?: number;
+  doubles?: { owner: number; x: number; y: number; facing: 1 | -1; off: number }[];
+  critters?: { kind: string; x: number; y: number; w: number; h: number; scale: number }[];
 }
-const late = (w: World) => w as World & LateState;
+export const late = (w: World) => w as World & LateState;
+/** Platform streaming: seconds until it goes, and until it is back. */
+export const missing = (s: Solid): number => (s as Solid & { missing?: number }).missing ?? 0;
+const missIn = (s: Solid): number => (s as Solid & { missIn?: number }).missIn ?? Infinity;
 
 const live = (w: World): Player[] => w.players.filter((q) => q.dead <= 0);
 const outside = (c: FxCtx, q: Player) => !c.w.inPin(q.x, q.y);
-const tops = (w: World): Solid[] => w.solids.filter((s) => !s.gone && s.kind !== 'liquid');
+const tops = (w: World): Solid[] => w.solids.filter((s) => !s.gone && missing(s) <= 0 && s.kind !== 'liquid');
 const wrapTo = (v: number, n: number) => ((v % n) + n) % n;
 
 /** Small arrowhead; dx,dy is one of the four directions. */
@@ -64,7 +65,7 @@ const badge = (c: FxCtx, q: Player): { x: number; y: number } => { const a = c.a
 export const GLITCH_FX: Record<string, GlitchFx> = {
   gravity: { under: (c) => drift(c, -1, 34, (x, y) => chevron(c.p, x, y, 0, -1, 4, GLITCH, 0.55 * c.k)) },
   swap: { under(c) { for (const s of c.w.solids) if (!s.gone && (s.mat === 'stone' || s.mat === 'water')) { edge(c, s, 14, 9, 13); edge(c, s, -9, 4, 21, s.y + 3); } } },
-  wrap: {
+  edges: {
     over(c) {
       for (const side of [0, 1]) {
         const x = side ? WORLD_W - 1 : 1, off = wrapTo(c.t * 14, 14);
@@ -72,7 +73,7 @@ export const GLITCH_FX: Record<string, GlitchFx> = {
         for (let i = 0; i < 6; i++) chevron(c.p, x + (side ? -1 : 1) * (6 - Math.floor(wrapTo(c.t * 1.5 + i * 0.3, 1) * 4)), 26 + i * 54, side ? 1 : -1, 0, 4, GLITCH_LIGHT);
       }
       // Half in, half out: the rest of the body shows at the far side.
-      for (const q of live(c.w)) { const a = c.at(q.id), m = 24 * q.scale; if (a.x < m) c.figure(q.id, a.x + WORLD_W, a.y); else if (a.x > WORLD_W - m) c.figure(q.id, a.x - WORLD_W, a.y); }
+      for (const q of live(c.w)) { const a = c.at(q.id), m = 24 * q.scale; if (!outside(c, q)) continue; else if (a.x < m) c.figure(q.id, a.x + WORLD_W, a.y); else if (a.x > WORLD_W - m) c.figure(q.id, a.x - WORLD_W, a.y); }
     },
   },
   mirror: {
@@ -101,7 +102,7 @@ export const GLITCH_FX: Record<string, GlitchFx> = {
       }
     },
   },
-  lowgrav: { under: (c) => drift(c, -1, 9, (x, y, i) => { const s = 2 + (i % 3), xx = x + Math.sin(c.t * 0.7 + i) * 6; c.p.ring(xx, y, s + 1, 1, GLITCH, 0.8 * c.k); c.p.rect(xx, y + s + 4, 1, 5 + s * 2, GLITCH, 0.35 * c.k); }) },
+  leak: { under: (c) => drift(c, -1, 9, (x, y, i) => { const s = 2 + (i % 3), xx = x + Math.sin(c.t * 0.7 + i) * 6; c.p.ring(xx, y, s + 1, 1, GLITCH, 0.8 * c.k); c.p.rect(xx, y + s + 4, 1, 5 + s * 2, GLITCH, 0.35 * c.k); }) },
   tilt: {
     over(c) {
       const k = late(c.w).tilt; if (!k) return;
@@ -112,11 +113,13 @@ export const GLITCH_FX: Record<string, GlitchFx> = {
   },
   bodies: {
     over(c) {
-      const of = late(c.w).bodyOf; if (!of) return;
-      of.forEach((to, from) => {
-        const q = c.w.players[from], r = c.w.players[to]; if (!q || !r || q === r || q.dead > 0 || r.dead > 0) return;
-        const a = c.at(from), b = c.at(to), n = Math.max(2, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / 14));
-        for (let i = 0; i < n; i++) { const f = (i + wrapTo(c.t * 1.2, 1)) / n; c.p.rect(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f - Math.sin(f * Math.PI) * 16, 2, 2, i % 2 ? GLITCH : GLITCH_LIGHT); }
+      const { bodySwapTo: to = [], bodySwapIn: left = Infinity } = late(c.w), near = left < 1.5;
+      to.forEach((id, from) => {
+        const q = c.w.players[from], r = c.w.players[id]; if (!q || !r || q === r || q.dead > 0 || r.dead > 0) return;
+        // A dotted path to the place each rival will take; it thickens for the last second and a half.
+        const a = c.at(from), b = c.at(id), n = Math.max(2, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / (near ? 9 : 20)));
+        for (let i = 0; i < n; i++) { const f = (i + wrapTo(c.t * (near && !c.calm ? 3 : 0.8), 1)) / n, s = near ? 3 : 2; c.p.rect(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f - Math.sin(f * Math.PI) * 18, s, s, i % 2 ? GLITCH : GLITCH_LIGHT); }
+        if (near) c.p.ring(b.x, b.y, 16 + left * 14, 1, GLITCH_LIGHT);
       });
     },
   },
@@ -131,39 +134,88 @@ export const GLITCH_FX: Record<string, GlitchFx> = {
       }
     },
   },
-  lostsave: {
+  lost: {
     over(c) {
-      const s = c.w.save; if (c.w.inPin(s.x, s.y - 20)) return;
-      const a = c.t * (c.calm ? 0.3 : 0.9);
-      for (let i = 0; i < 12; i++) { const n = a + (i * Math.PI) / 6; c.p.rect(s.x + Math.cos(n) * 38 - 2, s.y - 22 + Math.sin(n) * 30 - 1, 4, 2, i % 2 ? GLITCH : GLITCH_LIGHT); }
-      const y = s.y - 60 - (c.calm ? 0 : Math.round(Math.abs(Math.sin(c.t * 3)) * 4)); chevron(c.p, s.x, y + 6, 0, 1, 5, GLITCH_LIGHT); c.p.rect(s.x - 1, y - 4, 2, 9, GLITCH_LIGHT);
+      const s = c.w.save, { saveNext: next, saveHopIn: left = Infinity } = late(c.w);
+      if (!c.w.inPin(s.x, s.y - 20)) for (let i = 0; i < 12; i++) { const n = c.t * (c.calm ? 0.3 : 0.9) + (i * Math.PI) / 6; c.p.rect(s.x + Math.cos(n) * 38 - 2, s.y - 22 + Math.sin(n) * 30 - 1, 4, 2, i % 2 ? GLITCH : GLITCH_LIGHT); }
+      if (!next) return;
+      // Where it lands: an empty plinth that fills from the ground up.
+      const f = Math.max(0, Math.min(1, 1 - left / 2)), x = next.x, y = next.y;
+      for (let j = 0; j < 37 * f; j += 3) c.p.rect(x - 17 + j * 0.1, y - j - 2, 34 - j * 0.18, 2, GLITCH, 0.5);
+      for (const [ax, ay, bx, by] of [[-17, 0, -13, -37], [18, 0, 15, -37], [-13, -37, 15, -37]]) c.p.line(x + ax, y + ay, x + bx, y + by, GLITCH_LIGHT);
+      chevron(c.p, x, y - 44, 0, 1, 5, GLITCH_LIGHT);
     },
   },
-  timebands: {
+  time: {
     under(c) {
       for (const b of late(c.w).timeBands ?? []) {
-        c.p.rect(b.x, 0, b.w, WORLD_H, b.rate < 1 ? 0x2a0e58 : 0xff6ad0, (b.rate < 1 ? 0.3 : 0.14) * c.k);
-        for (const x of [b.x, b.x + b.w - 1]) for (let y = 0; y < WORLD_H; y += 8) c.p.rect(x, y, 1, 4, GLITCH);
-        for (let i = 0; i < 5; i++) { const x = b.x + wrapTo(i * (b.w / 5) + c.t * 24 * b.rate, b.w); chevron(c.p, x, 30 + ((i * 71) % 250), 1, 0, 4, GLITCH, 0.6); if (b.rate > 1) chevron(c.p, x - 5, 30 + ((i * 71) % 250), 1, 0, 4, GLITCH, 0.6); }
+        if (b.rate === 1) continue;
+        const slow = b.rate < 1, n = Math.max(1, Math.round(b.w / 40));
+        c.p.rect(b.x, 0, b.w, WORLD_H, slow ? 0x2a0e58 : 0xff6ad0, (slow ? 0.3 : 0.12) * c.k);
+        for (let y = 0; y < WORLD_H; y += 8) c.p.rect(b.x, y, 1, 4, GLITCH);
+        for (let i = 0; i < n * 3; i++) {
+          const x = b.x + wrapTo(i * 41 + c.t * 30 * b.rate * b.rate, b.w), y = 16 + ((i * 53) % 260);
+          for (let k = 0; k < (slow ? 1 : 2); k++) if (x - k * 5 > b.x + 3) chevron(c.p, x - k * 5, y, 1, 0, slow ? 3 : 4, GLITCH, 0.6);
+        }
       }
     },
   },
   rewind: {
     over(c) {
-      const y = wrapTo(-c.t * (c.calm ? 20 : 70), WORLD_H + 40) - 20;
-      for (let i = 0; i < 4; i++) c.p.rect(0, y + i * 5, WORLD_W, 1, GLITCH, 0.5 - i * 0.1);
+      const { rewindTo: to = [], rewindIn: left = Infinity } = late(c.w);
       for (let i = 0; i < 2; i++) { chevron(c.p, 18 + i * 10, 30, -1, 0, 7, GLITCH_LIGHT); chevron(c.p, WORLD_W - 30 + i * 10, 30, -1, 0, 7, GLITCH_LIGHT); }
+      to.forEach((v, i) => {
+        const q = c.w.players[i]; if (!v || !q || q.dead > 0 || !outside(c, q)) return;
+        // The ghost you will snap back into, tied to you by a closing ring.
+        c.figure(i, v.x, v.y, { striped: true });
+        const a = c.at(i), n = Math.round(Math.hypot(a.x - v.x, a.y - v.y) / 12);
+        for (let k = 1; k < n; k++) c.p.rect(v.x + ((a.x - v.x) * k) / n, v.y + ((a.y - v.y) * k) / n, 2, 2, GLITCH);
+        c.p.ring(v.x, v.y, 26 + left * 12, 1, GLITCH_LIGHT);
+      });
     },
   },
-  unload: {
+  missing: {
     over(c) {
-      for (const u of late(c.w).unloading ?? []) {
-        const s = c.w.solids.find((o) => o.id === u.id); if (!s) continue;
-        const h = Math.max(6, Math.min(s.h, 14));
-        // Going: a crawling dashed frame. Gone: only its corners stay, so the gap still reads.
-        if (u.soon) { edge(c, s, 30, 6, 5, s.y - 1); edge(c, s, -30, 6, 5, s.y + h); } else for (const [x, d] of [[s.x, 1], [s.x + s.w - 1, -1]]) { c.p.rect(d > 0 ? x : x - 5, s.y, 6, 1, GLITCH); c.p.rect(x, s.y, 1, h, GLITCH); c.p.rect(d > 0 ? x : x - 5, s.y + h - 1, 6, 1, GLITCH); }
+      for (const s of c.w.solids) {
+        const gone = missing(s), soon = missIn(s), h = Math.max(6, Math.min(s.h, 14));
+        if (s.gone || (gone <= 0 && soon === Infinity) || c.w.inPin(s.x + s.w / 2, s.y)) continue;
+        if (gone <= 0) {
+          // Going: stripes eat it from both ends as the time runs out.
+          const eat = Math.max(0, 1 - soon / 1.3) * s.w * 0.5;
+          edge(c, s, 30, 6, 5, s.y - 1); edge(c, s, -30, 6, 5, s.y + h);
+          for (let x = 0; x < eat; x += 5) { c.p.rect(s.x + x, s.y, 3, h, GLITCH); c.p.rect(s.x + s.w - x - 3, s.y, 3, h, GLITCH); }
+        } else {
+          // Gone: corners stay so the gap still reads, and grow inwards as it comes back.
+          const l = 6 + Math.max(0, 1 - gone) * s.w * 0.5;
+          for (const y of [s.y, s.y + h - 1]) { c.p.rect(s.x, y, l, 1, GLITCH); c.p.rect(s.x + s.w - l, y, l, 1, GLITCH); }
+          c.p.rect(s.x, s.y, 1, h, GLITCH); c.p.rect(s.x + s.w - 1, s.y, 1, h, GLITCH);
+        }
       }
     },
   },
-  copy: { over(c) { for (const o of late(c.w).copies ?? []) if (!c.w.inPin(o.x, o.y)) c.figure(o.owner, o.x, o.y, { striped: true, flip: true }); } },
+  copy: { over(c) { for (const o of late(c.w).doubles ?? []) if (o.off <= 0 && !c.w.inPin(o.x, o.y) && c.w.players[o.owner]?.dead <= 0 && outside(c, c.w.players[o.owner])) c.figure(o.owner, o.x, o.y, { striped: true, flip: true }); } },
+  magnet: {
+    over(c) {
+      const { magnetPole: pole = 0, magnetFlipIn: left = Infinity } = late(c.w); if (!pole) return;
+      const on = live(c.w).filter((q) => outside(c, q));
+      on.forEach((q, i) => {
+        const a = c.at(q.id);
+        // Rings close in while rivals attract and open out while they repel; they slow before the flip.
+        const f = wrapTo(c.t * (c.calm ? 0.4 : left < 0.8 ? 0.4 : 1.2) * -pole, 1); c.p.ring(a.x, a.y, 24 + f * 14, 1, GLITCH, 0.8);
+        for (const r of on.slice(i + 1)) {
+          const b = c.at(r.id), dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy); if (d > 190 || d < 40) continue;
+          for (let k = 1; k < 8; k++) { const u = k / 8, bend = (k % 2 ? 3 : -3); c.p.rect(a.x + dx * u - (dy / d) * bend, a.y + dy * u + (dx / d) * bend, 3, 2, pole > 0 ? GLITCH : GLITCH_LIGHT); }
+        }
+      });
+    },
+  },
+  // A small core over anyone who can lose one by touch.
+  tag: { over(c) { for (const q of live(c.w)) if (q.carrying && outside(c, q)) { const a = c.at(q.id), r = 22 * q.scale + (c.calm ? 0 : Math.round(Math.sin(c.t * 6) * 2)); for (let i = 0; i < 8; i++) { const n = c.t + (i * Math.PI) / 4; c.p.rect(a.x + Math.cos(n) * r - 1, a.y + Math.sin(n) * r * 1.2 - 1, 3, 3, i % 2 ? GLITCH : GLITCH_LIGHT); } } } },
+  // A spring on every head.
+  stomp: { over(c) { for (const q of live(c.w)) if (outside(c, q)) { const a = c.at(q.id), y = a.y - (q.gdir * q.h) / 2; for (let i = 0; i < 3; i++) c.p.rect(a.x - 8 + (i % 2) * 2, y - q.gdir * (i * 2 + 1), 15, 1, i % 2 ? GLITCH_LIGHT : GLITCH); } } },
+  // Cracks under the ground's edge, and a warning line under anyone who is about to land.
+  impact: {
+    under(c) { for (const s of tops(c.w)) for (let i = 0; i < s.w / 40; i++) { const x = s.x + 12 + i * 40, h = Math.min(6, s.h - 2); if (x + 6 > s.x + s.w) break; c.p.line(x, s.y, x + 3, s.y + h / 2, GLITCH); c.p.line(x + 3, s.y + h / 2, x, s.y + h, GLITCH); } },
+    over(c) { for (const q of live(c.w)) if (!q.grounded && q.vy * q.gdir > 160 && outside(c, q)) { const a = c.at(q.id), y = a.y + q.gdir * (q.h / 2 + 5); chevron(c.p, a.x, y + q.gdir * 4, 0, q.gdir, 5, GLITCH_LIGHT); } },
+  },
 };

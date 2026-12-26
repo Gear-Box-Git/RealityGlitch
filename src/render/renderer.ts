@@ -9,16 +9,16 @@ import { Grade } from './fx/grade.ts';
 import { Distort } from './fx/distort.ts';
 import { Feedback, drawnAt, newAnim, type Anim, type Near } from './fx/feedback.ts';
 import { drawEcho, stripe } from './fx/echo.ts';
-import { GLITCH_FX, type FxCtx } from './fx/glitchfx.ts';
+import { GLITCH_FX, late, missing, type FxCtx, type LateState } from './fx/glitchfx.ts';
 import { coreTurn, drawBubble, drawCore, drawCrate, drawEdgeArrow, drawMarkers, drawPin, drawSavePoint, type Mark } from './fx/props.ts';
 
 export interface VisualOptions { reduceFlashing: boolean; }
 export interface View { x: number; y: number; w: number; h: number; }
 /** Things a scene may add without the renderer insisting on them. */
-type SceneExtras = Scene & { crate?(p: Pix, c: Crate, t: number): void };
+type SceneExtras = Scene & { crate?(p: Pix, c: Crate, t: number): void; critter?(p: Pix, c: NonNullable<LateState['critters']>[number], t: number): void };
 
 /** How far the world outside slides towards the purple, by number of glitches held. */
-const GRADE = [0, 0, 0.5, 0.85];
+const GRADE = [0, 0, 0.82, 0.95];
 const FULL: View = { x: 0, y: 0, w: WORLD_W, h: WORLD_H };
 const SPR = 224;
 
@@ -125,7 +125,7 @@ export class Renderer {
     if (!calm) this.distort.under(p);
     const swap = !calm && w.isActive('swap');
     for (const s of w.solids) {
-      if (s.gone || !near(s.x + s.w / 2, s.y + s.h / 2, Math.max(s.w, s.h) / 2 + 60)) continue;
+      if (s.gone || (!calm && missing(s) > 0) || !near(s.x + s.w / 2, s.y + s.h / 2, Math.max(s.w, s.h) / 2 + 60)) continue;
       // An island about to drop trembles.
       const j = !still && s.island && s.fallIn > 0 && s.fallIn < 2.5 && !w.inPin(s.x + s.w / 2, s.y) ? Math.round(Math.sin(t * 47 + s.id)) : 0;
       p.ox -= j;
@@ -137,6 +137,7 @@ export class Renderer {
     if (near(sv.x, sv.y - 20, 45)) drawSavePoint(p, sv.x, sv.y, sv.flash, t, still);
     for (const c of w.crates) if (near(c.x, c.y, c.w)) { if (sc.crate) sc.crate(p, c, t); else drawCrate(p, c); }
     if (!calm) for (const e of w.echoes) { const art = this.echoArt.get(e); if (art) drawEcho(p, art, e); }
+    if (sc.critter) for (const c of late(w).critters ?? []) if (near(c.x, c.y, Math.max(c.w, c.h))) sc.critter(p, c, t);
     if (pin) drawPin(p, pin, this.pinUp.get(pin) ?? 1);
     this.feedback.under(p, near);
     for (const c of w.cores) if (near(c.x, c.y, 20)) drawCore(p, c.x, c.y + (c.loose ? 0 : Math.sin(t * 2.4 + c.id) * 2), coreTurn(c, t));

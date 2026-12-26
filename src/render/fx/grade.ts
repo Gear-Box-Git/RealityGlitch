@@ -20,7 +20,7 @@ export function glitched(c: Color): Color {
   to = mix(to, 0xeb9dc7, warm * Math.max(0, Math.min(1, (l - 0.6) * 4)));
   const magenta = r > 150 && b > 90 && g < Math.min(r, b) * 0.75;
   // Gold stays gold, so cores can always be found; violet cloth is already the right colour.
-  const gold = Math.max(0, Math.min(1, (Math.min(r, g) - b) / 80)) * 0.85, violet = b > g + 24 && b > r ? 0.6 : 0;
+  const gold = Math.max(0, Math.min(1, (Math.min(r, g) - b) / 80)) * 0.85, violet = 0.6 * Math.max(0, Math.min(1, (b - g - 16) / 40)) * Math.max(0, Math.min(1, (r - g + 4) / 12));
   return mix(to, c, magenta ? 1 : Math.max(gold, violet, Math.min(0.72, warm * sat * 0.95)));
 }
 

@@ -5,6 +5,7 @@ import { CREAM, PLAYER } from '../palette.ts';
 import { Pix, mix, type Color } from '../pix.ts';
 import { text } from '../font.ts';
 import { Particles } from './particles.ts';
+import { stripe } from './echo.ts';
 import { dustColour } from './props.ts';
 
 type Shape =
@@ -50,7 +51,31 @@ export class Feedback {
     a.hx = a.px; a.hy = a.py; a.hold = s;
   }
 
+  /** Moments inside glitches, from the rules' `glitchfx` events. Magenta is right here. */
+  private moment(id: string, x: number, y: number, who: number | undefined): void {
+    const M = [0xf23bb4, 0xff7ad6, 0xffffff], UP = -Math.PI / 2;
+    const ring = (r: number, ttl = 0.3) => this.shapes.push({ k: 'ring', x, y, age: 0, ttl, r, c: M[1] });
+    switch (id) {
+      case 'swapbody': case 'rewind': {
+        const q = who === undefined ? undefined : this.w.players[who];
+        if (q) this.shapes.push({ k: 'ghost', x, y, age: 0, ttl: 0.4, pix: stripe(this.snap(q.id, x, y)), drift: 0 });
+        this.spray(12, x, y, UP, Math.PI, 110, M, { drag: 4 });
+        if (q) this.shapes.push({ k: 'ring', x: q.x, y: q.y, age: 0, ttl: 0.3, r: 34, c: M[1] });
+        break;
+      }
+      case 'impact': ring(60, 0.35); this.spray(14, x, y, UP, 1.4, 170, [this.dust, M[0]], { g: 380, s: 3 }); break;
+      case 'bounce': this.spray(5, x, y, UP, 1.2, 90, M, { drag: 3 }); break;
+      case 'savehop': this.spray(24, x, y - 18, UP, Math.PI, 150, M, { drag: 3, s: 3, ttl: 0.6 }); ring(44, 0.4); break;
+      case 'missing': case 'loaded': for (let i = -3; i <= 3; i++) this.spray(3, x + i * 12, y, UP, Math.PI, 60, M, { g: id === 'missing' ? 260 : -120, ttl: 0.5 }); break;
+      case 'stomp': case 'boop': this.shapes.push({ k: 'star', x, y, age: 0, ttl: 0.14, r: id === 'boop' ? 22 : 14, a: this.r(0, 1) }); this.spray(10, x, y, UP, 1.5, 150, [CREAM, M[1]], { drag: 3 }); break;
+      case 'wrap': case 'pop': case 'tag': case 'giant': case 'eject': case 'corelost': case 'scare': ring(id === 'giant' ? 50 : 18, 0.25); this.spray(8, x, y, UP, Math.PI, 90, M, { drag: 4 }); break;
+      default:
+    }
+  }
+
   private on(e: SimEvent, calm: boolean): void {
+    const g = e as unknown as { type: string; id: string; x: number; y: number; p?: number };
+    if (g.type === 'glitchfx') { this.moment(g.id, g.x, g.y, g.p); return; }
     const w = this.w, UP = -Math.PI / 2;
     switch (e.type) {
       case 'jump': case 'airjump': case 'walljump': {
