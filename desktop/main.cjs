@@ -3,9 +3,9 @@
 const { app, BrowserWindow, ipcMain, powerSaveBlocker, session } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const { pathToFileURL } = require('node:url');
+const { samePage } = require('./page.cjs');
 
-const page = path.join(__dirname, '..', 'dist', 'index.html'), pageUrl = pathToFileURL(page).href;
+const page = path.join(__dirname, '..', 'dist', 'index.html');
 const check = process.argv.find((a) => a.startsWith('--self-check='))?.slice(13);
 let win = null;
 const toggle = () => win?.setFullScreen(!win.isFullScreen());
@@ -15,7 +15,7 @@ for (const s of ['disable-background-networking', 'disable-component-update', 'd
 
 function open() {
   const ses = session.defaultSession;
-  ses.webRequest.onBeforeRequest((d, done) => done({ cancel: d.url.split(/[?#]/)[0] !== pageUrl }));
+  ses.webRequest.onBeforeRequest((d, done) => done({ cancel: !samePage(d.url, page) }));
   // Even a request that slipped past would have nowhere to go.
   void ses.setProxy({ proxyRules: 'http=127.0.0.1:9;https=127.0.0.1:9', proxyBypassRules: '<-loopback>' });
   const allowed = new Set(['fullscreen', 'keyboardLock']);

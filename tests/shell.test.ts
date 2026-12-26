@@ -120,3 +120,14 @@ describe('README', () => {
     defaultBindings().keys.forEach((k, i) => { const col = readme.split('\n').filter((l) => /^\| (Move|Jump|Special|Pin) /.test(l)).map((l) => l.split('|')[i + 2]).join(' '); for (const a of ACTIONS) expect(col, a).toContain(`\`${say(k[a][0])}\``); });
   });
 });
+
+describe('desktop shell', () => {
+  it('knows its own page however the path is spelled, and nothing else', async () => {
+    const { samePage } = (await import('../desktop/page.cjs' as string)) as { samePage(url: string, page: string): boolean };
+    const page = '/tmp/RUNNER~1/my games/index.html';
+    expect(samePage('file:///tmp/RUNNER~1/my%20games/index.html?play=1', page)).toBe(true);
+    expect(samePage('file:///tmp/RUNNER%7E1/my%20games/index.html', page)).toBe(true);
+    expect(samePage('file:///tmp/other.html', page)).toBe(false);
+    expect(samePage('https://example.com/index.html', page)).toBe(false);
+  });
+});
