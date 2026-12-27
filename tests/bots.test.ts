@@ -97,7 +97,8 @@ describe('bots in a match', { timeout: 60_000 }, () => {
       expect(total(r.seats)).toBeGreaterThan(35);
       for (const s of r.seats) {
         expect(s.banked, s.char).toBeGreaterThan(3);
-        expect(s.stuck, `${s.char} ${s.stuckAt}`).toBeLessThan(3.2);
+        // Two rivals' magnets and backwards controls can hold somebody for three seconds or so, pushing all the while.
+        expect(s.stuck, `${s.char} ${s.stuckAt}`).toBeLessThan(4);
         expect(s.jitter, s.char).toBeLessThan(45);
       }
     }

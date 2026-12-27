@@ -506,7 +506,7 @@ export class Bot {
       // Others may be piled up behind it: clear the tallest, or call this way shut.
       const floor = here.y + offY(here, k);
       let low = floor - c.h;
-      for (const q of w.crates) if ((q.x - c.x) * d >= 0 && (q.x - x) * d < (q.w + p.w) / 2 && q.y * p.gdir + q.h / 2 > low - p.h && q.y * p.gdir - q.h / 2 < low) low = q.y * p.gdir - q.h / 2;
+      for (const q of w.crates) if ((q.x - c.x) * d > -(q.w + c.w) / 2 && (q.x - x) * d < (q.w + p.w) / 2 && q.y * p.gdir + q.h / 2 > low - p.h && q.y * p.gdir - q.h / 2 < low) low = q.y * p.gdir - q.h / 2;
       if (floor - low > rise(k) - 4) { this.shut = { dir: d, x: p.x, until: w.tick + 240 }; this.route = []; this.bolt = 0; this.decideAt = w.tick; return; }
       if (this.tap(i)) { this.leap(w, 'jump', here, x - offX(here), null); this.fly!.low = low; }
       return;
@@ -575,8 +575,8 @@ export class Bot {
   // ---- getting unstuck ---------------------------------------------------
   private unstick(w: World, p: Player, i: Input, here: Ledge | null): void {
     const a = this.anchor;
-    // Up and down on the spot is not getting anywhere; coming down on another level is.
-    const foot = p.grounded || p.wet ? p.y + (p.gdir * p.h) / 2 : a.y;
+    // Up and down on the spot is not getting anywhere, dipping into water on the way included; coming down on another level is.
+    const foot = p.grounded || (p.wet && !this.fly) ? p.y + (p.gdir * p.h) / 2 : a.y;
     if (Math.hypot(p.x - a.x, foot - a.y) > 26) { a.x = p.x; a.y = foot; a.t = w.tick; }
     const banking = p.bankT > 0;
     // Up against something that neither moves nor can be hopped, such as a beam at a giant's chest: that way is shut.
