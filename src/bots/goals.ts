@@ -21,6 +21,12 @@ export interface Scene {
   /** Goals given up on for now, and rivals hit recently: key to tick it ends. */
   shun: Map<string, number>;
   here: Ledge | null;
+  /** How much better a new goal must look than the one in hand. */
+  keep: number;
+  /** Stood here too long: anything close by hardly counts, unless it is the Save Point. */
+  leave: boolean;
+  /** Direction found to be blocked from here (0 for none). */
+  shut: number;
 }
 
 export const saveSpots = (w: World, nav: Nav): Spot[] =>
@@ -39,7 +45,9 @@ export function choose(s: Scene): Goal | null {
   const found: Goal[] = [];
   const put = (kind: Goal['kind'], id: number, spot: Spot, eta: number, score: number) => {
     if ((s.shun.get(kind + id) ?? 0) > w.tick) score *= 0.12;
-    if (s.old && s.old.kind === kind && s.old.id === id) score *= 1.3;
+    if (s.old && s.old.kind === kind && s.old.id === id) score *= s.keep;
+    if (s.shut && spot.l === s.here && (spot.x + offX(spot.l) - p.x) * s.shut > 3) score *= 0.1;
+    if (s.leave && kind !== 'bank' && spot.l === s.here && Math.abs(spot.x + offX(spot.l) - p.x) < 60) score *= 0.1;
     if (spot.l.sinking) score *= 0.2;
     found.push({ kind, id, spot, eta, score: score * (1 + (rng.next() * 2 - 1) * skill.whim) });
   };

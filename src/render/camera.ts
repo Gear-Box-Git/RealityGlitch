@@ -64,6 +64,8 @@ export class Camera {
     if (!this.zoom) want = WORLD_W;
     this.sw.to(want, time, dt);
     if (Math.abs(this.w - want) < 0.4) { this.sw.x = want; this.sw.v = 0; }
+    // A change of mind mid-pull can carry the spring a hair past the full stage.
+    if (this.w > WORLD_W) { this.sw.x = WORLD_W; this.sw.v = 0; }
     this.sx.to(tx, 0.9, dt); this.sy.to(ty, 0.9, dt);
     // The hard promise: whoever is alive is inside the frame, whatever the springs would like.
     if (this.zoom && tight.need > this.w) this.sw.x = Math.min(WORLD_W, tight.need);
