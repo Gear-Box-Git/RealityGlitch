@@ -51,9 +51,10 @@ export class Feedback {
     a.hx = a.px; a.hy = a.py; a.hold = s;
   }
 
-  /** Moments inside glitches, from the rules' `glitchfx` events. Magenta is right here. */
+  /** Moments inside glitches, from the rules' `glitchfx` events. Magenta is right here, unless reality holds:
+   *  a crate can squeeze somebody out, or a core fall off the world, with no glitch about. */
   private moment(id: string, x: number, y: number, who: number | undefined): void {
-    const M = [0xf23bb4, 0xff7ad6, 0xffffff], UP = -Math.PI / 2;
+    const M = this.w.active.length || this.w.crashed ? [0xf23bb4, 0xff7ad6, 0xffffff] : [this.dust, CREAM, 0xffffff], UP = -Math.PI / 2;
     const ring = (r: number, ttl = 0.3) => this.shapes.push({ k: 'ring', x, y, age: 0, ttl, r, c: M[1] });
     switch (id) {
       case 'swapbody': case 'rewind': {

@@ -105,8 +105,9 @@ describe('bots in a match', { timeout: 60_000 }, () => {
     expect(rs[1].microseconds).toBeLessThan(400);
   });
 
-  // Each of these once held a bot for 4 to 6 seconds: echoes under a ceiling, ice in slow time, the rim of a Pin.
-  it.each([['yard', 104], ['market', 111], ['market', 109], ['warehouse', 4], ['harbour', 9], ['tower', 1]] as const)('keep moving under stacked glitches (%s, seed %i)', (id, seed) => {
+  // Each of these once held a bot for 4 to 17 seconds: echoes under a ceiling, ice in slow time, the rim of a Pin,
+  // and bouncing on the spot on an elastic floor.
+  it.each([['yard', 104], ['market', 111], ['market', 109], ['harbour', 9], ['tower', 1], ['tower', 504], ['warehouse', 503]] as const)('keep moving under stacked glitches (%s, seed %i)', (id, seed) => {
     const r = runMatch({ level: LEVELS.find((l) => l.id === id)!, seed, seats: seats('normal') });
     for (const s of r.seats) expect(s.stuck, `${s.char} ${s.stuckAt}`).toBeLessThan(3.2);
   });

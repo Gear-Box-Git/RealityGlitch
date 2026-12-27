@@ -6,7 +6,7 @@ import { Bot, type BotSkill } from './bot.ts';
 export interface Seat { char: CharId; skill: BotSkill; }
 export interface SeatReport extends Seat {
   banked: number; won: number; falls: number; pins: number; hits: number; steals: number; grabs: number; acts: number;
-  /** Seconds spent within a stride of one place, and the longest such stay (deaths, stuns and banking apart). */
+  /** Seconds spent within a stride of one place, hopping on the spot included, and the longest such stay (deaths, stuns and banking apart). */
   idle: number; stuck: number; stuckAt: string;
   /** Quick left-right-left reversals per minute. */
   jitter: number;
@@ -23,7 +23,7 @@ export function runMatch(m: MatchPlan): MatchReport {
   const cfg: MatchConfig = { level: m.level, seed: m.seed, seconds: m.seconds, glitchPool: m.glitchPool, players: m.seats.map((s) => ({ char: s.char, bot: true })) };
   const w = new World(cfg), bots = m.seats.map((s, i) => new Bot(i, s.skill));
   const seats: SeatReport[] = m.seats.map((s) => ({ ...s, banked: 0, won: 0, falls: 0, pins: 0, hits: 0, steals: 0, grabs: 0, acts: 0, idle: 0, stuck: 0, stuckAt: '', jitter: 0 }));
-  const mark = w.players.map((p) => ({ x: p.x, y: p.y, t: 0, dir: 0, turn: -99, turns: 0 }));
+  const mark = w.players.map((p) => ({ x: p.x, y: p.y + p.h / 2, t: 0, dir: 0, turn: -99, turns: 0 }));
   const why: Record<string, number> = {};
   let spent = 0, thinks = 0, worst = 0;
   while (!w.over) {
@@ -41,7 +41,8 @@ export function runMatch(m: MatchPlan): MatchReport {
       if (![p.x, p.y, p.vx, p.vy].every(Number.isFinite)) throw new Error(`seed ${m.seed}: a body left the numbers`);
       const d = Math.abs(inputs[i].x) > 0.2 ? Math.sign(inputs[i].x) : 0;
       if (d && d !== k.dir) { if (w.tick - k.turn < 15) k.turns++; k.dir = d; k.turn = w.tick; }
-      if (w.countdown > 0 || p.dead > 0 || p.stun > 0 || p.bankT > 0 || Math.hypot(p.x - k.x, p.y - k.y) > 26) { k.x = p.x; k.y = p.y; k.t = 0; return; }
+      const foot = p.grounded || p.wet ? p.y + (p.gdir * p.h) / 2 : k.y;
+      if (w.countdown > 0 || p.dead > 0 || p.stun > 0 || p.bankT > 0 || Math.hypot(p.x - k.x, foot - k.y) > 26) { k.x = p.x; k.y = foot; k.t = 0; return; }
       k.t += 1 / 60;
       if (k.t > 1) { s.idle += 1 / 60; const m = bots[i].mood; why[m] = (why[m] ?? 0) + 1 / 60; }
       if (k.t > s.stuck) { s.stuck = k.t; s.stuckAt = `${w.time.toFixed(0)}s ${p.x.toFixed(0)},${p.y.toFixed(0)} ${w.active.map((a) => a.def.id)} ${bots[i].describe()}`; }

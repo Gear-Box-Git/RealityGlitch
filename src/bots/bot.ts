@@ -75,7 +75,7 @@ export class Bot {
     this.sent = noInput(); this.fails.clear(); this.shun.clear();
     this.flipAt = -99; this.strikeAt = this.dodgeAt = this.flairAt = this.pinAt = 0;
     this.restUntil = 0; this.wild = 0; this.bolt = 0; this.shove = 0; this.rim = this.blind = 0; this.shut.until = 0; this.sawHits = 0;
-    this.anchor = { x: p.x, y: p.y, t: w.tick }; this.saveAt = { x: w.save.x, y: w.save.y }; this.saveMoved = -9999;
+    this.anchor = { x: p.x, y: p.y + (p.gdir * p.h) / 2, t: w.tick }; this.saveAt = { x: w.save.x, y: w.save.y }; this.saveMoved = -9999;
   }
 
   think(w: World): Input {
@@ -221,11 +221,20 @@ export class Bot {
     const r = g && trip.route(g.spot);
     if (r) {
       this.route = r.edges;
-      if (r.start.how) this.fly = { how: r.start.how, to: r.start.l, x: r.start.aim, hold: null, edge: null, since: w.tick, limit: w.tick + 150, left: true };
+      if (r.start.how) this.fly = { how: r.start.how, to: r.start.l, x: this.onward(p, r.start.l, r.edges[0], g.spot.x, r.start.aim), hold: null, edge: null, since: w.tick, limit: w.tick + 150, left: true };
     } else if (!here) {
       const s = starts[0];
       this.fly = { how: s.how!, to: s.l, x: s.aim, hold: null, edge: null, since: w.tick, limit: w.tick + 150, left: true };
     }
+  }
+
+  /**
+   * Coming down on a ledge the body is already over: make for the plan's next mark on it, not for the spot below.
+   * On an elastic floor there is no other time to do it, as every landing is over in a tick.
+   */
+  private onward(p: Player, l: Ledge, e: Edge | undefined, goal: number, aim: number): number {
+    const x = p.x - offX(l);
+    return l.swim || x < l.x0 || x > l.x1 ? aim : clamp(e ? clamp(x, e.l0, e.l1) : goal, l.x0, l.x1);
   }
 
   /** From mid-air: which ledges can still be made, and by what means. */
@@ -405,7 +414,8 @@ export class Bot {
     const s = pilot(k, air, f.how, { x: f.x + offX(f.to), y: f.to.y + offY(f.to, k), hold: f.hold });
     i.x = s.x;
     if (s.tap && f.left && (f.how !== 'wall' || p.wall !== 0)) this.tap(i);
-    else i.jump = s.hold && (f.how !== 'drop');
+    // Holding on only ever continues a press: a fresh one just after a bounce would be another jump.
+    else i.jump = s.hold && f.how !== 'drop' && (this.sent.jump || p.vy * k.gdir > 0);
     if (f.low !== undefined && feet < f.low) i.jump = false;
     if (s.act && f.left && p.actCd <= 0) { i.act = !this.sent.act; if (s.ax || s.ay) { i.x = s.ax; i.y = s.ay * k.gdir; } }
     // Overshot below with no way back up: look for something else to land on.
@@ -493,7 +503,12 @@ export class Bot {
         if (this.tap(i)) { if (e && e.how !== 'fall' && e.how !== 'drop' && e.how !== 'wrap') this.takeOff(w, p, e); else this.leap(w, 'jump', here, clamp(c.x - offX(here), here.x0, here.x1), null); }
         return;
       }
-      if (this.tap(i)) { this.leap(w, 'jump', here, x - offX(here), null); this.fly!.low = here.y + offY(here, k) - c.h; }
+      // Others may be piled up behind it: clear the tallest, or call this way shut.
+      const floor = here.y + offY(here, k);
+      let low = floor - c.h;
+      for (const q of w.crates) if ((q.x - c.x) * d >= 0 && (q.x - x) * d < (q.w + p.w) / 2 && q.y * p.gdir + q.h / 2 > low - p.h && q.y * p.gdir - q.h / 2 < low) low = q.y * p.gdir - q.h / 2;
+      if (floor - low > rise(k) - 4) { this.shut = { dir: d, x: p.x, until: w.tick + 240 }; this.route = []; this.bolt = 0; this.decideAt = w.tick; return; }
+      if (this.tap(i)) { this.leap(w, 'jump', here, x - offX(here), null); this.fly!.low = low; }
       return;
     }
   }
@@ -560,7 +575,9 @@ export class Bot {
   // ---- getting unstuck ---------------------------------------------------
   private unstick(w: World, p: Player, i: Input, here: Ledge | null): void {
     const a = this.anchor;
-    if (Math.hypot(p.x - a.x, p.y - a.y) > 26) { a.x = p.x; a.y = p.y; a.t = w.tick; }
+    // Up and down on the spot is not getting anywhere; coming down on another level is.
+    const foot = p.grounded || p.wet ? p.y + (p.gdir * p.h) / 2 : a.y;
+    if (Math.hypot(p.x - a.x, foot - a.y) > 26) { a.x = p.x; a.y = foot; a.t = w.tick; }
     const banking = p.bankT > 0;
     // Up against something that neither moves nor can be hopped, such as a beam at a giant's chest: that way is shut.
     this.shove = here && p.wall !== 0 && p.wall === Math.sign(i.x) && this.wild === 0 ? this.shove + 1 : 0;
@@ -588,7 +605,8 @@ export class Bot {
       this.bolt = w.tick + 110; this.boltX = p.x;
     } else if (still > 100) {
       this.wild = 40; this.wildDir = this.wayOut(p, here);
-      a.t = w.tick - 40;
+      // Still here when the scramble is over: time for another plan, not straight into another scramble.
+      a.t = w.tick - 10;
     }
   }
 
