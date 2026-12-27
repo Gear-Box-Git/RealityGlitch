@@ -97,12 +97,20 @@ describe('bots in a match', { timeout: 60_000 }, () => {
       expect(total(r.seats)).toBeGreaterThan(35);
       for (const s of r.seats) {
         expect(s.banked, s.char).toBeGreaterThan(3);
-        expect(s.stuck, `${s.char} ${s.stuckAt}`).toBeLessThan(5);
+        // Two rivals' magnets and backwards controls can hold somebody for three seconds or so, pushing all the while.
+        expect(s.stuck, `${s.char} ${s.stuckAt}`).toBeLessThan(4);
         expect(s.jitter, s.char).toBeLessThan(45);
       }
     }
     // Generous: other work shares this machine. The lab reports the real figure.
     expect(rs[1].microseconds).toBeLessThan(400);
+  });
+
+  // Each of these once held a bot for 4 to 17 seconds: echoes under a ceiling, ice in slow time, the rim of a Pin,
+  // and bouncing on the spot on an elastic floor.
+  it.each([['yard', 104], ['market', 111], ['market', 109], ['harbour', 9], ['tower', 1], ['tower', 504], ['warehouse', 503]] as const)('keep moving under stacked glitches (%s, seed %i)', (id, seed) => {
+    const r = runMatch({ level: LEVELS.find((l) => l.id === id)!, seed, seats: seats('normal') });
+    for (const s of r.seats) expect(s.stuck, `${s.char} ${s.stuckAt}`).toBeLessThan(3.2);
   });
 
   for (const level of [CHANNEL, STACK]) it(`cope with ${level.id}, which they have never seen`, () => {
