@@ -13,9 +13,12 @@ jobs:
       # This repository stores SHA-256 objects, which actions/checkout v4 cannot fetch by commit.
       - name: Check out
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git clone -q "https://github.com/$GITHUB_REPOSITORY" .
-          git fetch -q origin "$GITHUB_REF"
+          auth() { git -c credential.helper= -c credential.helper='!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f' "$@"; }
+          auth clone -q "https://github.com/$GITHUB_REPOSITORY" .
+          auth fetch -q origin "$GITHUB_REF"
           git checkout -q "$GITHUB_SHA"
       - uses: actions/setup-node@v4
         with:
@@ -34,9 +37,12 @@ jobs:
       # This repository stores SHA-256 objects, which actions/checkout v4 cannot fetch by commit.
       - name: Check out
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git clone -q "https://github.com/$GITHUB_REPOSITORY" .
-          git fetch -q origin "$GITHUB_REF"
+          auth() { git -c credential.helper= -c credential.helper='!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f' "$@"; }
+          auth clone -q "https://github.com/$GITHUB_REPOSITORY" .
+          auth fetch -q origin "$GITHUB_REF"
           git checkout -q "$GITHUB_SHA"
       - uses: actions/setup-node@v4
         with:
